@@ -11,7 +11,7 @@ name = "CaptionShot"
 path = "src/main.rs"
 
 [dependencies]
-iced = { version = "0.14", default-features = false, features = ["wgpu", "tiny-skia", "crisp", "web-colors", "thread-pool", "image", "canvas", "advanced"] }
+iced = { version = "0.14", default-features = false, features = ["wgpu", "tiny-skia", "crisp", "web-colors", "thread-pool", "image", "svg", "canvas", "advanced"] }
 tray-icon = "0.27"
 arboard = { version = "3.7", default-features = false, features = ["image-data"] }
 rfd = "0.18"

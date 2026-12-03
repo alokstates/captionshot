@@ -60,6 +60,12 @@ fn number_of(name: &str) -> Option<u64> {
     if rest.is_empty() || rest.starts_with('_') { digits.parse().ok() } else { None }
 }
 
+/// File name for shot number `n`: 0042_payment-done.CS.png (keywords from the caption).
+pub fn suggest_name(n: u64, caption: &str) -> String {
+    let kw = caption_keywords(caption, 3).join("-");
+    if kw.is_empty() { format!("{n:04}.CS.png") } else { format!("{n:04}_{kw}.CS.png") }
+}
+
 pub fn next_save_path(folder: &Path, caption: &str) -> std::io::Result<PathBuf> {
     std::fs::create_dir_all(folder)?;
     let mut n = std::fs::read_dir(folder)?
@@ -68,10 +74,8 @@ pub fn next_save_path(folder: &Path, caption: &str) -> std::io::Result<PathBuf> 
         .max()
         .unwrap_or(0)
         + 1;
-    let kw = caption_keywords(caption, 3).join("-");
     loop {
-        let name = if kw.is_empty() { format!("{n:04}.CS.png") } else { format!("{n:04}_{kw}.CS.png") };
-        let p = folder.join(name);
+        let p = folder.join(suggest_name(n as u64, caption));
         if !p.exists() {
             return Ok(p);
         }

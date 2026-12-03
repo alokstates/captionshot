@@ -55,23 +55,26 @@ pub fn mukta_loaded() -> bool {
     e.fs.db().faces().any(|f| f.families.iter().any(|(n, _)| n == "Mukta"))
 }
 
+/// The UI font family, chosen once from the system fonts. Never call this while holding the
+/// engine lock: it takes that lock on first use (a re-entrant call deadlocked the app).
 pub fn ui_family() -> &'static str {
     static F: OnceLock<&'static str> = OnceLock::new();
-    F.get_or_init(|| {
-        let e = engine().lock().unwrap();
-        let has = |n: &str| e.fs.db().faces().any(|f| f.families.iter().any(|(x, _)| x == n));
-        if has("Segoe UI Variable Text") { "Segoe UI Variable Text" } else { "Segoe UI" }
-    })
+    F.get_or_init(|| pick_ui_family(&engine().lock().unwrap().fs))
 }
 
-fn buffer(e: &mut Engine, text: &str, fam: Family, px: f32, width: Option<f32>) -> Buffer {
+fn pick_ui_family(fs: &FontSystem) -> &'static str {
+    let has = |n: &str| fs.db().faces().any(|f| f.families.iter().any(|(x, _)| x == n));
+    if has("Segoe UI Variable Text") { "Segoe UI Variable Text" } else { "Segoe UI" }
+}
+
+fn buffer(e: &mut Engine, text: &str, fam: Family, px: f32, width: Option<f32>, ui: &'static str) -> Buffer {
     let line = if fam == Family::Caption { CAPTION_LINE } else { UI_LINE };
     let mut b = Buffer::new(&mut e.fs, Metrics::new(px, (px * line).ceil()));
     b.set_wrap(&mut e.fs, Wrap::WordOrGlyph);
     b.set_size(&mut e.fs, width, None);
     let attrs = match fam {
         Family::Caption => Attrs::new().family(cosmic_text::Family::Name("Mukta")),
-        Family::UiBold => Attrs::new().family(cosmic_text::Family::Name(ui_family())).weight(Weight::BOLD),
+        Family::UiBold => Attrs::new().family(cosmic_text::Family::Name(ui)).weight(Weight::BOLD),
     };
     b.set_text(&mut e.fs, text, &attrs, Shaping::Advanced, None);
     b.shape_until_scroll(&mut e.fs, false);
@@ -80,8 +83,9 @@ fn buffer(e: &mut Engine, text: &str, fam: Family, px: f32, width: Option<f32>) 
 
 /// Size of `text` (widest line, total height) with optional wrap width.
 pub fn measure(text: &str, fam: Family, px: f32, width: Option<f32>) -> (f32, f32) {
+    let ui = ui_family(); // before the lock
     let mut e = engine().lock().unwrap();
-    let b = buffer(&mut e, text, fam, px, width);
+    let b = buffer(&mut e, text, fam, px, width, ui);
     let (mut w, mut h) = (0f32, 0f32);
     for run in b.layout_runs() {
         w = w.max(run.line_w);
@@ -95,8 +99,9 @@ pub fn measure(text: &str, fam: Family, px: f32, width: Option<f32>) -> (f32, f3
 
 /// Caret position (x, y of the line top, line height) for `char_index` in `line_index`, wrapped at `width`.
 pub fn caret_xy(text: &str, fam: Family, px: f32, width: f32, line_index: usize, char_index: usize) -> (f32, f32, f32) {
+    let ui = ui_family(); // before the lock
     let mut e = engine().lock().unwrap();
-    let b = buffer(&mut e, text, fam, px, Some(width));
+    let b = buffer(&mut e, text, fam, px, Some(width), ui);
     let line_text = text.split('\n').nth(line_index).unwrap_or("");
     let byte = line_text.char_indices().nth(char_index).map(|(i, _)| i).unwrap_or(line_text.len());
     let mut last = (0.0, 0.0, px * CAPTION_LINE);
@@ -131,8 +136,9 @@ fn blend(px: &mut [u8], c: [u8; 4]) {
 
 /// Draw text onto an opaque RGBA image, top-left at (x, y).
 pub fn draw_text(img: &mut RgbaImage, text: &str, fam: Family, px: f32, color: [u8; 4], x: f32, y: f32, width: Option<f32>) {
+    let ui = ui_family(); // before the lock
     let mut e = engine().lock().unwrap();
-    let b = buffer(&mut e, text, fam, px, width);
+    let b = buffer(&mut e, text, fam, px, width, ui);
     let (w, h) = (img.width() as i32, img.height() as i32);
     let Engine { fs, cache } = &mut *e;
     let base = Color::rgba(color[0], color[1], color[2], color[3]);
@@ -257,8 +263,9 @@ pub fn badge(img: &mut RgbaImage, n: usize, dpr: f32) {
     let label = n.to_string();
     let px = 14.0 * dpr;
     let (tw, th) = {
+        let ui = ui_family(); // before the lock
         let mut e = engine().lock().unwrap();
-        let b = buffer(&mut e, &label, Family::UiBold, px, None);
+        let b = buffer(&mut e, &label, Family::UiBold, px, None, ui);
         let mut w = 0f32;
         for run in b.layout_runs() {
             w = w.max(run.line_w);
@@ -332,11 +339,6 @@ pub fn compose_collage(parts: Vec<Part>, overall: &str, grid: bool, numbered: bo
     Some(compose(&out, overall, "", dpr, overall_px((w as f32 / dpr).round())))
 }
 
-pub fn png_bytes(img: &RgbaImage) -> Vec<u8> {
-    let mut v = Vec::new();
-    let _ = image::DynamicImage::ImageRgba8(img.clone()).write_to(&mut std::io::Cursor::new(&mut v), image::ImageFormat::Png);
-    v
-}
 
 /// Saved files are opaque RGB, like the Python app's RGB32 output.
 pub fn save_png(img: &RgbaImage, path: &std::path::Path) -> image::ImageResult<()> {
@@ -346,6 +348,17 @@ pub fn save_png(img: &RgbaImage, path: &std::path::Path) -> image::ImageResult<(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The first UiBold measure once deadlocked (lock taken twice). Fails by hanging on old code.
+    #[test]
+    fn ui_measure_first_use_does_not_deadlock() {
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = tx.send(measure("Running in the tray", Family::UiBold, 14.0, Some(460.0)));
+        });
+        let (w, h) = rx.recv_timeout(std::time::Duration::from_secs(20)).expect("measure hung");
+        assert!(w > 0.0 && h > 0.0);
+    }
 
     #[test]
     fn compose_hindi_caption() {

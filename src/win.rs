@@ -162,11 +162,6 @@ pub fn place_topmost(hwnd: isize, x: i32, y: i32, w: i32, h: i32) {
     }
 }
 
-pub fn window_rect(hwnd: isize) -> (i32, i32, i32, i32) {
-    let mut r = RECT { left: 0, top: 0, right: 0, bottom: 0 };
-    unsafe { GetWindowRect(hwnd as HWND, &mut r) };
-    (r.left, r.top, r.right - r.left, r.bottom - r.top)
-}
 
 /// Floating bars and toasts: never take focus, no taskbar button; `click_through` lets the mouse pass.
 pub fn make_floating(hwnd: isize, click_through: bool) {
@@ -217,10 +212,6 @@ pub fn is_visible(hwnd: isize) -> bool {
     unsafe { IsWindowVisible(hwnd as HWND) != 0 }
 }
 
-pub fn set_window_title(hwnd: isize, title: &str) {
-    let w = wide(title);
-    unsafe { SetWindowTextW(hwnd as HWND, w.as_ptr()) };
-}
 
 // ---------------------------------------------------------------- hotkey thread
 pub const MOD_ALT_: u32 = 0x1;
@@ -474,4 +465,37 @@ pub fn open_folder(path: &std::path::Path) {
 
 pub fn is_key_down(vk: i32) -> bool {
     unsafe { (GetAsyncKeyState(vk) as u16 & 0x8000) != 0 }
+}
+
+/// Windows 11 rounded corners + system shadow for borderless bars, toasts and windows.
+pub fn round_corners(hwnd: isize) {
+    use windows_sys::Win32::Graphics::Dwm::DwmSetWindowAttribute;
+    let pref: u32 = 2; // DWMWCP_ROUND
+    unsafe {
+        DwmSetWindowAttribute(hwnd as HWND, 33 /* DWMWA_WINDOW_CORNER_PREFERENCE */, &pref as *const u32 as *const c_void, 4);
+    }
+}
+
+pub fn move_window(hwnd: isize, x: i32, y: i32, w: i32, h: i32) {
+    unsafe {
+        SetWindowPos(hwnd as HWND, std::ptr::null_mut(), x, y, w, h, SWP_NOACTIVATE | SWP_NOZORDER);
+    }
+}
+
+/// A Win32 window as a parent for native file dialogs (so they open above the overlay).
+pub struct Parent(pub isize);
+
+impl iced::window::raw_window_handle::HasWindowHandle for Parent {
+    fn window_handle(&self) -> Result<iced::window::raw_window_handle::WindowHandle<'_>, iced::window::raw_window_handle::HandleError> {
+        use iced::window::raw_window_handle::*;
+        let nz = std::num::NonZeroIsize::new(self.0).ok_or(HandleError::Unavailable)?;
+        let raw = RawWindowHandle::Win32(Win32WindowHandle::new(nz));
+        Ok(unsafe { WindowHandle::borrow_raw(raw) })
+    }
+}
+
+impl iced::window::raw_window_handle::HasDisplayHandle for Parent {
+    fn display_handle(&self) -> Result<iced::window::raw_window_handle::DisplayHandle<'_>, iced::window::raw_window_handle::HandleError> {
+        Ok(iced::window::raw_window_handle::DisplayHandle::windows())
+    }
 }

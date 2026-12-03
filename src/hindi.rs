@@ -228,16 +228,6 @@ fn google(w: &str) -> Option<Vec<String>> {
     (!out.is_empty()).then_some(out)
 }
 
-/// The Latin word that ends right before the caret, as (word, char_start).
-pub fn word_before(line: &str, caret_char: usize) -> Option<(String, usize)> {
-    let before: Vec<char> = line.chars().take(caret_char).collect();
-    let mut i = before.len();
-    while i > 0 && before[i - 1].is_ascii_alphabetic() {
-        i -= 1;
-    }
-    (i < before.len()).then(|| (before[i..].iter().collect(), i))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
