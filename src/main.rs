@@ -5,6 +5,9 @@ mod arrow;
 mod hindi;
 mod names;
 mod settings;
+mod shapes;
+mod render;
+mod layout;
 #[cfg(test)]
 mod golden_test;
 
