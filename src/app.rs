@@ -72,6 +72,8 @@ pub enum Message {
     Comp(CMsg),
     Set(SetMsg),
     KeyPicked(u32, u32),
+    /// Every key press (and the Print Screen release) while Settings is choosing a hotkey.
+    RawKey(Key, iced::keyboard::key::Physical, Modifiers),
 }
 
 #[derive(Debug, Clone)]
@@ -595,7 +597,6 @@ impl App {
 
     fn quit(&mut self) -> Task<Message> {
         win::stop_hotkey();
-        win::stop_key_hook();
         self._tray = None;
         iced::exit()
     }
@@ -685,7 +686,7 @@ pub fn update(app: &mut App, m: Message) -> Task<Message> {
                 Some(Kind::Settings) => {
                     if app.picking_key {
                         app.picking_key = false;
-                        win::stop_key_hook();
+                        app.register_hotkey();
                     }
                     app.close_win(id)
                 }
@@ -752,15 +753,30 @@ pub fn update(app: &mut App, m: Message) -> Task<Message> {
         Message::EditShot(i) => app.edit_shot(i),
         Message::Comp(m) => composer::update(app, m),
         Message::Set(m) => settings_update(app, m),
+        Message::RawKey(key, physical, mods) => {
+            if !app.picking_key {
+                return Task::none();
+            }
+            if matches!(key, Key::Named(iced::keyboard::key::Named::Escape)) && mods.is_empty() {
+                return update(app, Message::Set(SetMsg::CancelKey));
+            }
+            match vk_of(physical) {
+                Some(vk) => {
+                    let mut m = 0;
+                    if mods.control() { m |= win::MOD_CONTROL_; }
+                    if mods.shift() { m |= win::MOD_SHIFT_; }
+                    if mods.alt() { m |= win::MOD_ALT_; }
+                    if mods.logo() { m |= win::MOD_WIN_; }
+                    update(app, Message::KeyPicked(vk, m))
+                }
+                None => Task::none(), // a modifier alone, or a key that can't be a hotkey
+            }
+        }
         Message::KeyPicked(vk, mods) => {
             if !app.picking_key {
                 return Task::none();
             }
             app.picking_key = false;
-            win::stop_key_hook();
-            if vk == 0x1B && mods == 0 {
-                return Task::none(); // Esc cancels
-            }
             app.s.vk = vk;
             app.s.mods = mods;
             app.s.key_name = win::key_name(vk, mods);
@@ -784,15 +800,10 @@ fn settings_update(app: &mut App, m: SetMsg) -> Task<Message> {
         SetMsg::ChangeKey => {
             app.picking_key = true;
             win::stop_hotkey(); // the current hotkey must not fire while choosing
-            win::start_key_hook(|vk, mods| {
-                send(Message::KeyPicked(vk, mods));
-                true
-            });
             return Task::none();
         }
         SetMsg::CancelKey => {
             app.picking_key = false;
-            win::stop_key_hook();
             app.register_hotkey();
             return Task::none();
         }
@@ -991,7 +1002,17 @@ pub fn subscription(_: &App) -> Subscription<Message> {
         }
         _ => None,
     });
-    Subscription::batch([inbox, keys, window::close_requests().map(Message::CloseReq), window::close_events().map(Message::Closed)])
+    let picker = iced::event::listen_with(|e, _, _| match e {
+        iced::Event::Keyboard(iced::keyboard::Event::KeyPressed { key, physical_key, modifiers, .. }) => {
+            Some(Message::RawKey(key, physical_key, modifiers))
+        }
+        // Windows sends Print Screen only as a key release
+        iced::Event::Keyboard(iced::keyboard::Event::KeyReleased { key: key @ Key::Named(iced::keyboard::key::Named::PrintScreen), physical_key, modifiers, .. }) => {
+            Some(Message::RawKey(key, physical_key, modifiers))
+        }
+        _ => None,
+    });
+    Subscription::batch([inbox, keys, picker, window::close_requests().map(Message::CloseReq), window::close_events().map(Message::Closed)])
 }
 
 pub fn run() -> iced::Result {
@@ -1006,4 +1027,69 @@ pub fn run() -> iced::Result {
         .font(crate::render::MUKTA_REGULAR)
         .font(crate::render::MUKTA_BOLD)
         .run()
+}
+
+/// Windows virtual-key code for a physical key, for the hotkey picker. None = not usable alone.
+fn vk_of(p: iced::keyboard::key::Physical) -> Option<u32> {
+    let iced::keyboard::key::Physical::Code(code) = p else { return None };
+    let name = format!("{code:?}");
+    let num = |s: &str| s.parse::<u32>().ok();
+    if let Some(l) = name.strip_prefix("Key").filter(|l| l.len() == 1) {
+        return Some(l.as_bytes()[0] as u32);
+    }
+    if let Some(d) = name.strip_prefix("Digit").and_then(num) {
+        return Some(0x30 + d);
+    }
+    if let Some(d) = name.strip_prefix("Numpad").and_then(num) {
+        return Some(0x60 + d);
+    }
+    if let Some(f) = name.strip_prefix('F').and_then(num).filter(|f| (1..=24).contains(f)) {
+        return Some(0x6F + f);
+    }
+    Some(match name.as_str() {
+        "PrintScreen" => 0x2C,
+        "Pause" => 0x13,
+        "ScrollLock" => 0x91,
+        "Insert" => 0x2D,
+        "Delete" => 0x2E,
+        "Home" => 0x24,
+        "End" => 0x23,
+        "PageUp" => 0x21,
+        "PageDown" => 0x22,
+        "ArrowLeft" => 0x25,
+        "ArrowUp" => 0x26,
+        "ArrowRight" => 0x27,
+        "ArrowDown" => 0x28,
+        "Space" => 0x20,
+        "Tab" => 0x09,
+        "Enter" => 0x0D,
+        "Backspace" => 0x08,
+        "Backquote" => 0xC0,
+        "Minus" => 0xBD,
+        "Equal" => 0xBB,
+        "BracketLeft" => 0xDB,
+        "BracketRight" => 0xDD,
+        "Backslash" => 0xDC,
+        "Semicolon" => 0xBA,
+        "Quote" => 0xDE,
+        "Comma" => 0xBC,
+        "Period" => 0xBE,
+        "Slash" => 0xBF,
+        _ => return None,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use iced::keyboard::key::{Code, Physical};
+
+    #[test]
+    fn picker_maps_keys_to_windows_codes() {
+        assert_eq!(super::vk_of(Physical::Code(Code::KeyS)), Some(0x53));
+        assert_eq!(super::vk_of(Physical::Code(Code::Digit9)), Some(0x39));
+        assert_eq!(super::vk_of(Physical::Code(Code::F7)), Some(0x76));
+        assert_eq!(super::vk_of(Physical::Code(Code::PrintScreen)), Some(0x2C));
+        assert_eq!(super::vk_of(Physical::Code(Code::Backquote)), Some(0xC0));
+        assert_eq!(super::vk_of(Physical::Code(Code::ControlLeft)), None);
+    }
 }

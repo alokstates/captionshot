@@ -389,7 +389,6 @@ impl Overlay {
             caption_h: &caption_h,
             stamp_h: &stamp_h,
         });
-        crate::app::log(&format!("plan {p:?} stamp={:?}", self.stamp.text()));
         self.caption_open = p.caption_open;
         if !p.caption_open {
             self.typer.hide();
