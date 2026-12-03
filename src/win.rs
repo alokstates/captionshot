@@ -298,33 +298,40 @@ pub fn key_name(vk: u32, mods: u32) -> String {
 
 // ---------------------------------------------------------------- key capture (Settings > hotkey)
 // A low-level keyboard hook sees every key, including Print Screen, which windows often get only
-// on release. It runs on the UI thread (it has a message loop) while the key picker is open.
-static mut HOOK: HHOOK = std::ptr::null_mut();
-static mut HOOK_CB: Option<Box<dyn Fn(u32, u32) -> bool>> = None;
+// on release. It runs on its own thread with its own message loop (on iced's thread it got no
+// calls), and tracks the modifiers from the hook's own events.
+type KeyCb = Box<dyn Fn(u32, u32) -> bool + Send>;
+static HOOK_CB: std::sync::Mutex<Option<KeyCb>> = std::sync::Mutex::new(None);
+static HOOK_TID: AtomicU32 = AtomicU32::new(0);
+static HOOK_MODS: AtomicU32 = AtomicU32::new(0);
+
+fn mod_bit(vk: u32) -> u32 {
+    match vk {
+        0x11 | 0xA2 | 0xA3 => MOD_CONTROL_,
+        0x10 | 0xA0 | 0xA1 => MOD_SHIFT_,
+        0x12 | 0xA4 | 0xA5 => MOD_ALT_,
+        0x5B | 0x5C => MOD_WIN_,
+        _ => 0,
+    }
+}
 
 unsafe extern "system" fn ll_proc(code: i32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     unsafe {
-        if code == HC_ACTION as i32 && (wp == WM_KEYDOWN as usize || wp == WM_SYSKEYDOWN as usize) {
+        if code == HC_ACTION as i32 {
             let k = &*(lp as *const KBDLLHOOKSTRUCT);
             let vk = k.vkCode;
-            let is_mod = matches!(vk, 0x10 | 0x11 | 0x12 | 0x5B | 0x5C | 0xA0..=0xA5);
-            if !is_mod {
-                let down = |v: i32| (GetAsyncKeyState(v) as u16 & 0x8000) != 0;
-                let mut mods = 0;
-                if down(0x11) {
-                    mods |= MOD_CONTROL_;
+            crate::app::log(&format!("hook key {vk:#x} wp={wp:#x}"));
+            let down = wp == WM_KEYDOWN as usize || wp == WM_SYSKEYDOWN as usize;
+            let bit = mod_bit(vk);
+            if bit != 0 {
+                if down {
+                    HOOK_MODS.fetch_or(bit, Ordering::SeqCst);
+                } else {
+                    HOOK_MODS.fetch_and(!bit, Ordering::SeqCst);
                 }
-                if down(0x10) {
-                    mods |= MOD_SHIFT_;
-                }
-                if down(0x12) {
-                    mods |= MOD_ALT_;
-                }
-                if down(0x5B) || down(0x5C) {
-                    mods |= MOD_WIN_;
-                }
-                #[allow(static_mut_refs)]
-                if let Some(cb) = HOOK_CB.as_ref() {
+            } else if down {
+                let mods = HOOK_MODS.load(Ordering::SeqCst);
+                if let Some(cb) = HOOK_CB.lock().unwrap().as_ref() {
                     if cb(vk, mods) {
                         return 1; // swallow it: the key belongs to the picker
                     }
@@ -336,22 +343,39 @@ unsafe extern "system" fn ll_proc(code: i32, wp: WPARAM, lp: LPARAM) -> LRESULT 
 }
 
 /// Install the key-picker hook. The callback returns true to swallow the key.
-pub fn start_key_hook(cb: impl Fn(u32, u32) -> bool + 'static) {
+pub fn start_key_hook(cb: impl Fn(u32, u32) -> bool + Send + 'static) {
     stop_key_hook();
-    unsafe {
-        HOOK_CB = Some(Box::new(cb));
-        HOOK = SetWindowsHookExW(WH_KEYBOARD_LL, Some(ll_proc), std::ptr::null_mut(), 0);
+    *HOOK_CB.lock().unwrap() = Some(Box::new(cb));
+    let mut mods = 0;
+    for (vk, bit) in [(0x11, MOD_CONTROL_), (0x10, MOD_SHIFT_), (0x12, MOD_ALT_), (0x5B, MOD_WIN_), (0x5C, MOD_WIN_)] {
+        if is_key_down(vk) {
+            mods |= bit;
+        }
     }
+    HOOK_MODS.store(mods, Ordering::SeqCst);
+    std::thread::spawn(|| unsafe {
+        let mut msg: MSG = std::mem::zeroed();
+        PeekMessageW(&mut msg, std::ptr::null_mut(), 0, 0, PM_NOREMOVE);
+        HOOK_TID.store(GetCurrentThreadId(), Ordering::SeqCst);
+        let module = windows_sys::Win32::System::LibraryLoader::GetModuleHandleW(std::ptr::null());
+        let hook = SetWindowsHookExW(WH_KEYBOARD_LL, Some(ll_proc), module, 0);
+        if hook.is_null() {
+            crate::app::log(&format!("key hook failed: {}", GetLastError()));
+            return;
+        }
+        crate::app::log("key hook installed");
+        while GetMessageW(&mut msg, std::ptr::null_mut(), 0, 0) > 0 {}
+        UnhookWindowsHookEx(hook);
+        crate::app::log("key hook removed");
+    });
 }
 
 pub fn stop_key_hook() {
-    unsafe {
-        if !HOOK.is_null() {
-            UnhookWindowsHookEx(HOOK);
-            HOOK = std::ptr::null_mut();
-        }
-        HOOK_CB = None;
+    let tid = HOOK_TID.swap(0, Ordering::SeqCst);
+    if tid != 0 {
+        unsafe { PostThreadMessageW(tid, WM_QUIT, 0, 0) };
     }
+    *HOOK_CB.lock().unwrap() = None;
 }
 
 // ---------------------------------------------------------------- registry

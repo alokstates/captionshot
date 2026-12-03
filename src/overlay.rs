@@ -181,7 +181,6 @@ pub struct Overlay {
     preview_gen: u64,
     wheel_acc: f32,
     plan: Option<Plan>,
-    bg_cache: Cache,
     sel_cache: Cache,
     t: Th,
     pub handing_off: bool,
@@ -270,7 +269,6 @@ impl Overlay {
             preview_gen: 0,
             wheel_acc: 0.0,
             plan: None,
-            bg_cache: Cache::new(),
             sel_cache: Cache::new(),
             t: ui::theme(),
             handing_off: false,
@@ -391,6 +389,7 @@ impl Overlay {
             caption_h: &caption_h,
             stamp_h: &stamp_h,
         });
+        crate::app::log(&format!("plan {p:?} stamp={:?}", self.stamp.text()));
         self.caption_open = p.caption_open;
         if !p.caption_open {
             self.typer.hide();
@@ -1044,12 +1043,22 @@ impl Overlay {
         }
     }
 
+    /// The frozen screen is an image layer under this canvas (iced draws a canvas's images above
+    /// its shapes, so an image here would cover the dim and every mark). Here: dim around the box,
+    /// then marks, border, handles.
     fn draw_selection(&self, f: &mut Frame) {
-        let Some(s) = self.sel else { return };
-        let full = Rectangle::new(Point::ORIGIN, self.size);
+        let dim = ui::rgba(0, 0, 0, 120);
+        let Some(s) = self.sel else {
+            f.fill_rectangle(Point::ORIGIN, self.size, dim);
+            return;
+        };
+        let (w, h) = (self.size.width, self.size.height);
+        f.fill_rectangle(Point::ORIGIN, Size::new(w, s.y.max(0.0)), dim);
+        f.fill_rectangle(Point::new(0.0, s.bottom()), Size::new(w, (h - s.bottom()).max(0.0)), dim);
+        f.fill_rectangle(Point::new(0.0, s.y), Size::new(s.x.max(0.0), s.h), dim);
+        f.fill_rectangle(Point::new(s.right(), s.y), Size::new((w - s.right()).max(0.0), s.h), dim);
         let sr = Rectangle::new(Point::new(s.x, s.y), Size::new(s.w, s.h));
         f.with_clip(sr, |f| {
-            f.draw_image(full, canvas::Image::new(self.handle.clone()));
             for sh in &self.shapes {
                 Self::draw_ops(f, sh.ops());
             }
@@ -1148,8 +1157,11 @@ impl Overlay {
     pub fn view<'a>(&'a self, s: &'a Settings, _lex: &'a Lexicon) -> Element<'a, Message> {
         let id = self.id;
         let wrap = move |m: Msg| Message::OvFor(id, m);
-        let mut layers: Vec<Element<'a, Message>> = vec![canvas::Canvas::new(OvCanvas { ov: self, s })
-            .width(Length::Fill).height(Length::Fill).into()];
+        let mut layers: Vec<Element<'a, Message>> = vec![
+            image(self.handle.clone()).width(Length::Fill).height(Length::Fill).content_fit(iced::ContentFit::Fill)
+                .filter_method(image::FilterMethod::Nearest).into(),
+            canvas::Canvas::new(OvCanvas { ov: self, s }).width(Length::Fill).height(Length::Fill).into(),
+        ];
         let Some(p) = self.plan.as_ref().filter(|_| self.state == St::Ready && self.drag != Drag::New) else {
             return stack(layers).width(Length::Fill).height(Length::Fill).into();
         };
@@ -1480,14 +1492,10 @@ impl canvas::Program<Message> for OvCanvas<'_> {
 
     fn draw(&self, _: &(), renderer: &Renderer, _: &Theme, bounds: Rectangle, cursor: mouse::Cursor) -> Vec<Geometry> {
         let ov = self.ov;
-        let bg = ov.bg_cache.draw(renderer, bounds.size(), |f| {
-            f.draw_image(Rectangle::new(Point::ORIGIN, ov.size), canvas::Image::new(ov.handle.clone()));
-            f.fill_rectangle(Point::ORIGIN, ov.size, ui::rgba(0, 0, 0, 120));
-        });
         let sel = ov.sel_cache.draw(renderer, bounds.size(), |f| ov.draw_selection(f));
         let mut live = Frame::new(renderer, bounds.size());
         ov.draw_live(&mut live, cursor.land().position_in(bounds), self.s);
-        vec![bg, sel, live.into_geometry()]
+        vec![sel, live.into_geometry()]
     }
 
     fn mouse_interaction(&self, _: &(), bounds: Rectangle, cursor: mouse::Cursor) -> Interaction {

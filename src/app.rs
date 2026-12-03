@@ -586,9 +586,6 @@ impl App {
                     });
                 }
             }
-            if self.ov.is_none() {
-                break;
-            }
         }
         if close && self.ov.is_some() {
             tasks.push(self.close_overlay());
@@ -842,7 +839,6 @@ fn settings_update(app: &mut App, m: SetMsg) -> Task<Message> {
 
 // ---------------------------------------------------------------- views
 pub fn view(app: &App, id: window::Id) -> Element<'_, Message> {
-    log(&format!("view {id:?}"));
     let Some(w) = app.wins.get(&id) else { return Space::new().into() };
     match &w.kind {
         Kind::Overlay => match &app.ov {

@@ -186,7 +186,9 @@ impl Composer {
                 }
             });
         let _ = app;
-        let Some(pop) = typer.popup.as_ref().filter(|_| hindi) else { return e.into() };
+        // Same tree shape with or without suggestions: a changed shape would reset the editor's
+        // state and drop its focus after the first letter.
+        let Some(pop) = typer.popup.as_ref().filter(|_| hindi) else { return column![e].spacing(2).into() };
         let mut list = row![text(format!("{}  ·", pop.word)).size(12).color(t.label2)].spacing(4).align_y(alignment::Vertical::Center);
         for (i, c) in pop.cands.iter().enumerate() {
             let sel = i == pop.sel;
