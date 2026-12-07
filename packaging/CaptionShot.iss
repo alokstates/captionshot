@@ -50,6 +50,7 @@ Source: "..\target\release\CaptionShot.exe"; DestDir: "{app}"; Flags: ignorevers
 Source: "..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
 Source: "..\NOTICE.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\fonts\OFL.txt"; DestDir: "{app}"; DestName: "Mukta-OFL.txt"; Flags: ignoreversion
+Source: "..\licenses\*"; DestDir: "{app}\licenses"; Flags: ignoreversion
 
 [Icons]
 Name: "{group}\{#AppName}"; Filename: "{app}\{#AppExe}"

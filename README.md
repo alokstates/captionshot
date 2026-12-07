@@ -5,7 +5,7 @@
 <p align="center">
   <a href="https://github.com/alokstates/captionshot/releases/latest"><img src="https://img.shields.io/github/v/release/alokstates/captionshot?label=release&color=007AFF" alt="Latest release"></a>
   <a href="https://github.com/alokstates/captionshot/actions/workflows/build.yml"><img src="https://img.shields.io/github/actions/workflow/status/alokstates/captionshot/build.yml?branch=main&label=build" alt="Build status"></a>
-  <img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS-007AFF" alt="Platforms: Windows and macOS">
+  <img src="https://img.shields.io/badge/platform-Windows-007AFF" alt="Platform: Windows">
   <a href="LICENSE"><img src="https://img.shields.io/github/license/alokstates/captionshot?color=007AFF" alt="MIT License"></a>
 </p>
 
@@ -17,30 +17,26 @@
   <a href="CONTRIBUTING.md">Contribute</a>
 </p>
 
-CaptionShot is a free, open-source screenshot tool that lives in your system tray or menu bar. Press the hotkey, mark up the screen, add a caption, then save or copy the result.
+CaptionShot is a free, open-source screenshot tool that lives in your system tray. Press the hotkey, mark up the screen, add a caption, then save or copy the result.
 
 ## Install
 
-Open a terminal and paste one line. You don't need Python. Run the same line again to update.
-
-**Windows** (PowerShell):
+CaptionShot runs on Windows 10 and 11 (64-bit). Open PowerShell and paste one line. Run the same line again to update.
 
 ```powershell
 irm https://raw.githubusercontent.com/alokstates/captionshot/main/install.ps1 | iex
 ```
 
-**macOS** (Terminal):
+Or download `CaptionShot-Setup-windows-x64.exe` from the [latest release](https://github.com/alokstates/captionshot/releases/latest) and run it.
 
-```bash
-curl -fsSL https://raw.githubusercontent.com/alokstates/captionshot/main/install.sh | bash
-```
+| | |
+|---|---|
+| **Hotkey** | Print Screen (change it in Settings) |
+| **Installs to** | `%LocalAppData%\Programs\CaptionShot` |
+| **Settings** | `%APPDATA%\CaptionShot` |
+| **Admin rights** | Not needed |
 
-| | Windows | macOS |
-|---|---|---|
-| **Hotkey** | Print Screen | Cmd+Shift+2 |
-| **Installs to** | `%LocalAppData%\Programs\CaptionShot` | `/Applications` (or `~/Applications`) |
-| **Settings** | `%APPDATA%\CaptionShot` | `~/.config/CaptionShot` |
-| **Admin rights** | Not needed | Not needed |
+Version 2 is a rewrite in Rust: one small, fast program with nothing else to install. Updating from version 1 keeps your settings and learned Hindi words.
 
 <details>
 <summary><b>What to expect on Windows</b></summary>
@@ -50,13 +46,6 @@ The install command sets CaptionShot to start when you sign in, and makes the Pr
 The app isn't code-signed, so a setup file downloaded through a browser may show "Windows protected your PC". Choose More info > Run anyway.
 </details>
 
-<details>
-<summary><b>What to expect on macOS</b></summary>
-
-The first capture asks for Screen Recording permission. Turn on CaptionShot in System Settings > Privacy & Security > Screen & System Audio Recording, then quit and reopen it. Because the app isn't notarized by Apple, macOS may ask for this again after an update.
-
-Use the terminal command above to install, because macOS blocks a copy downloaded through a browser.
-</details>
 
 ## Features
 
@@ -78,34 +67,24 @@ Read the full [Privacy Policy](PRIVACY.md).
 
 ## Uninstall
 
-**Windows:** Settings > Apps > CaptionShot > Uninstall.
-
-**macOS:**
-
-```bash
-pkill -x CaptionShot; rm -rf /Applications/CaptionShot.app ~/Applications/CaptionShot.app ~/Library/LaunchAgents/com.captionshot.agent.plist
-```
+Settings > Apps > CaptionShot > Uninstall.
 
 Your settings stay in place, so a reinstall keeps them. To remove them too, delete the settings folder listed above.
 
 ## Run or build from source
 
-You need Python 3.10 to 3.15.
+You need [Rust](https://rustup.rs).
 
-```bash
-python -m pip install -r packaging/requirements-build.txt
-python captionshot.py
+```powershell
+cargo run
 ```
 
-- **Windows installer:** run `build.bat`. The result is `dist\CaptionShot-Setup-<version>.exe`.
-- **macOS app:** run `./build.sh`. The result is `dist/CaptionShot.app` and a zip of it.
-
-Both build in a private `.venv-build` folder and run the packaged app's self-test.
+To build the installer, run `build.bat`. It runs the tests, builds the release app, runs its self-test, and makes `dist\CaptionShot-Setup-<version>.exe` with [Inno Setup](https://jrsoftware.org/isinfo.php) (installed for you if missing).
 
 <details>
 <summary><b>Publishing a new version</b></summary>
 
-1. Change the version in `captionshot.py` (`APP_VERSION`), `packaging/CaptionShot.iss`, `packaging/version_info.txt` and `build.bat`.
+1. Change the version in `Cargo.toml`, `packaging/CaptionShot.iss` and `build.bat`.
 2. Commit, then tag and push:
 
    ```bash
@@ -113,7 +92,7 @@ Both build in a private `.venv-build` folder and run the packaged app's self-tes
    git push origin main --tags
    ```
 
-GitHub Actions builds both platforms, publishes the release and tests the install commands on clean Windows and Mac machines.
+GitHub Actions builds and tests the installer, publishes the release, and tests the install command on a clean Windows machine.
 </details>
 
 ## Contributing
