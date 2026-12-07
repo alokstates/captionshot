@@ -16,6 +16,8 @@ mod ui;
 mod win;
 #[cfg(test)]
 mod golden_test;
+#[cfg(test)]
+mod header_shots;
 
 fn main() {
     if std::env::args().any(|a| a == "--selftest") {
