@@ -11,7 +11,7 @@ The project does not run a server, so the project never receives your screenshot
 |---|---|
 | Screenshots | Your chosen save folder (by default `Pictures/CaptionShot`), only when you save them |
 | Copied images | Your system clipboard, when you choose copy |
-| Settings | `%APPDATA%\CaptionShot` on Windows, `~/.config/CaptionShot` on macOS |
+| Settings | `%APPDATA%\CaptionShot` |
 | Hindi words you have picked | `hindi_words.json` in the same settings folder |
 
 If your save folder is synced by a service such as OneDrive or iCloud, that service will receive your saved
@@ -36,8 +36,6 @@ a screenshot, or turn it off in the app's settings. Saved file names can also in
 
 ## System permissions
 
-- **macOS:** Screen Recording permission is needed to capture the screen. You can turn it off at any time in
-  System Settings.
 - **Windows:** the installer can set the app to start when you sign in, and can make the Print Screen key open it.
   It changes these settings only for your user account.
 

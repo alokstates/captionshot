@@ -1,6 +1,6 @@
-# Every push and pull request: build and self-test on Windows and macOS.
-# A version tag (git tag v1.2.3 && git push --tags) also publishes a release and then
-# runs the one-line installers on clean machines.
+# Every push and pull request: test, build and self-test the Windows installer.
+# A version tag (git tag v2.0.0 && git push --tags) also publishes a release and then
+# runs the one-line installer on a clean machine.
 name: Build
 
 on:
@@ -15,16 +15,13 @@ permissions:
 jobs:
   windows:
     runs-on: windows-latest
-    env:
-      PY_PYTHON: "3.13"   # build.bat uses the py launcher; this makes it choose the version below
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.13"
+      - name: Rust toolchain
+        run: rustup toolchain install stable --profile minimal && rustup default stable
       - name: Install Inno Setup
         run: choco install innosetup -y --no-progress
-      - name: Build and self-test
+      - name: Test, build and self-test
         shell: cmd
         run: call .\build.bat
       - name: Give the installer a stable name
@@ -38,32 +35,9 @@ jobs:
           path: out/*
           if-no-files-found: error
 
-  macos:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { runner: macos-latest, name: macos-arm64 }
-          - { runner: macos-15-intel, name: macos-x86_64 }
-    runs-on: ${{ matrix.runner }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.13"
-      - name: Build and self-test
-        env:
-          PYTHON: python
-        run: bash build.sh
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ${{ matrix.name }}
-          path: dist/CaptionShot-macOS-*.zip
-          if-no-files-found: error
-
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [windows, macos]
+    needs: [windows]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -71,9 +45,9 @@ jobs:
       - uses: actions/checkout@v4
       - name: Check the tag matches the app version
         run: |
-          app="$(sed -n 's/^APP_VERSION = "\(.*\)"/\1/p' captionshot.py)"
+          app="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
           if [ "v$app" != "$GITHUB_REF_NAME" ]; then
-            echo "::error::Tag $GITHUB_REF_NAME does not match APP_VERSION $app in captionshot.py"
+            echo "::error::Tag $GITHUB_REF_NAME does not match version $app in Cargo.toml"
             exit 1
           fi
       - uses: actions/download-artifact@v4

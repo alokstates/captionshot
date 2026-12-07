@@ -2,7 +2,7 @@
 ; Per-user install: no admin rights, no UAC prompt. Built by build.bat.
 
 #define AppName "CaptionShot"
-#define AppVersion "1.1.4"
+#define AppVersion "2.0.0"
 #define AppExe "CaptionShot.exe"
 
 [Setup]
@@ -40,8 +40,17 @@ Name: "startup"; Description: "Start {#AppName} when I sign in to Windows"; Grou
 Name: "prtsc"; Description: "Use the Print Screen key for {#AppName} (turns off Snipping Tool's use of it)"; GroupDescription: "Options:"
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Options:"; Flags: unchecked
 
+[InstallDelete]
+; v1.x was a Python (PyInstaller) build: its runtime folder is not used by the Rust app.
+Type: filesandordirs; Name: "{app}\_internal"
+
 [Files]
-Source: "..\dist\CaptionShot\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+; One self-contained exe: fonts, icon and C runtime are built in.
+Source: "..\target\release\CaptionShot.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
+Source: "..\NOTICE.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\fonts\OFL.txt"; DestDir: "{app}"; DestName: "Mukta-OFL.txt"; Flags: ignoreversion
+Source: "..\licenses\*"; DestDir: "{app}\licenses"; Flags: ignoreversion
 
 [Icons]
 Name: "{group}\{#AppName}"; Filename: "{app}\{#AppExe}"

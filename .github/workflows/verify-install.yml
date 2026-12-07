@@ -1,5 +1,5 @@
-# Runs the one-line installers on clean machines against the latest release.
-# Runs after each release, whenever an installer changes, and on demand from the Actions tab.
+# Runs the one-line installer on a clean Windows machine against the latest release.
+# Runs after each release, whenever the installer changes, and on demand from the Actions tab.
 name: Verify install
 
 on:
@@ -9,7 +9,6 @@ on:
     branches: [main]
     paths:
       - install.ps1
-      - install.sh
       - .github/workflows/verify-install.yml
 
 permissions:
@@ -30,16 +29,3 @@ jobs:
           Get-Content (Join-Path $env:TEMP 'captionshot_selftest.txt')
           if ($p.ExitCode -ne 0) { throw "Self-test failed: $($p.ExitCode)" }
 
-  macos:
-    strategy:
-      fail-fast: false
-      matrix:
-        runner: [macos-latest, macos-15-intel]
-    runs-on: ${{ matrix.runner }}
-    steps:
-      - name: Run the one-line installer
-        run: curl -fsSL https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/install.sh | bash
-      - name: Self-test the installed app
-        run: |
-          /Applications/CaptionShot.app/Contents/MacOS/CaptionShot --selftest
-          cat "${TMPDIR%/}/captionshot_selftest.txt"
