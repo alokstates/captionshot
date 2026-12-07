@@ -137,16 +137,18 @@ pub fn dot<'a, M: 'a>(fill: [u8; 3], ring: Option<Color>, dark: bool, size: f32)
 
 /// The app icon as RGBA pixels at `size` (tray and window icons), drawn natively at that size.
 pub fn app_icon_rgba(size: u32) -> Vec<u8> {
+    // The logo on a 64 grid: a blue squircle lit from the top left, four white corner brackets (the
+    // selection), a red dot (a mark) and a white caption bar. Same drawing as header-design/logo.svg.
     use tiny_skia::*;
     let mut pm = Pixmap::new(size, size).unwrap();
     let k = size as f32 / 64.0;
     let ts = Transform::from_scale(k, k);
-    let mut blue = Paint::default();
-    blue.set_color_rgba8(0, 122, 255, 255);
-    blue.anti_alias = true;
-    let mut white = Paint::default();
-    white.set_color_rgba8(255, 255, 255, 255);
-    white.anti_alias = true;
+    let solid = |r: u8, g: u8, b: u8| {
+        let mut p = Paint::default();
+        p.set_color_rgba8(r, g, b, 255);
+        p.anti_alias = true;
+        p
+    };
     let rr = |x: f32, y: f32, w: f32, h: f32, r: f32| {
         let mut pb = PathBuilder::new();
         pb.move_to(x + r, y);
@@ -161,11 +163,28 @@ pub fn app_icon_rgba(size: u32) -> Vec<u8> {
         pb.close();
         pb.finish().unwrap()
     };
-    pm.fill_path(&rr(4.0, 4.0, 56.0, 56.0, 14.0), &blue, FillRule::Winding, ts, None);
-    let frame = PathBuilder::from_rect(Rect::from_xywh(15.0, 15.0, 34.0, 22.0).unwrap());
-    let stroke = Stroke { width: 4.0, dash: StrokeDash::new(vec![8.0, 6.0], 0.0), ..Default::default() };
-    pm.stroke_path(&frame, &white, &stroke, ts, None);
-    pm.fill_path(&rr(15.0, 42.0, 34.0, 7.0, 3.0), &white, FillRule::Winding, ts, None);
+    let mut bg = Paint::default();
+    bg.anti_alias = true;
+    let light = Point::from_xy(19.7, 14.1);
+    bg.shader = RadialGradient::new(light, 0.0, light, 53.0, vec![
+        GradientStop::new(0.0, Color::from_rgba8(0x4a, 0x76, 0xff, 255)),
+        GradientStop::new(0.45, Color::from_rgba8(0x1d, 0x3f, 0xf2, 255)),
+        GradientStop::new(1.0, Color::from_rgba8(0x0a, 0x1a, 0x9c, 255)),
+    ], SpreadMode::Pad, Transform::identity()).unwrap();
+    pm.fill_path(&rr(4.0, 4.0, 56.0, 56.0, 15.0), &bg, FillRule::Winding, ts, None);
+    let mut pb = PathBuilder::new();
+    for (a, c, b) in [((15.0, 22.0), (15.0, 15.5), (22.5, 15.5)), ((41.5, 15.5), (49.0, 15.5), (49.0, 22.0)),
+                      ((49.0, 31.0), (49.0, 37.5), (41.5, 37.5)), ((22.5, 37.5), (15.0, 37.5), (15.0, 31.0))] {
+        pb.move_to(a.0, a.1);
+        pb.line_to(c.0, c.1);
+        pb.line_to(b.0, b.1);
+    }
+    let corners = pb.finish().unwrap();
+    let stroke = Stroke { width: 4.5, line_cap: LineCap::Round, line_join: LineJoin::Round, ..Default::default() };
+    pm.stroke_path(&corners, &solid(255, 255, 255), &stroke, ts, None);
+    let dot = PathBuilder::from_circle(32.0, 26.5, 5.0).unwrap();
+    pm.fill_path(&dot, &solid(0xe5, 0x39, 0x35), FillRule::Winding, ts, None);
+    pm.fill_path(&rr(13.0, 44.0, 38.0, 8.0, 4.0), &solid(255, 255, 255), FillRule::Winding, ts, None);
     // tiny-skia stores premultiplied colour; icons want straight alpha
     pm.pixels().iter().flat_map(|p| { let c = p.demultiply(); [c.red(), c.green(), c.blue(), c.alpha()] }).collect()
 }

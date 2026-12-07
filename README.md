@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/header.png" alt="CaptionShot: an annotated invoice screenshot with a highlighted total, an arrow pointing to a boxed PAID label, and a Hindi caption bar underneath." width="100%">
+  <img src="assets/header.png" alt="CaptionShot: a laptop showing a website in development being captured, and the finished screenshot with the layout bugs boxed, circled and arrowed in red, above a Hindi caption bar that says what to fix." width="100%">
 </p>
 
 <p align="center">
