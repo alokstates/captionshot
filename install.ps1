@@ -1,4 +1,4 @@
-# CaptionShot installer for Windows. No admin rights needed.
+# CaptionShot installer for Windows. No admin rights and no Python needed.
 #   irm https://raw.githubusercontent.com/alokstates/captionshot/main/install.ps1 | iex
 #
 # Everything is inside a script block because "iex" runs in the user's own terminal:

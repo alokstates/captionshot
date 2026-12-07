@@ -2,7 +2,7 @@
 ; Per-user install: no admin rights, no UAC prompt. Built by build.bat.
 
 #define AppName "CaptionShot"
-#define AppVersion "2.0.0"
+#define AppVersion "2.1.0"
 #define AppExe "CaptionShot.exe"
 
 [Setup]
@@ -41,16 +41,15 @@ Name: "prtsc"; Description: "Use the Print Screen key for {#AppName} (turns off 
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Options:"; Flags: unchecked
 
 [InstallDelete]
-; v1.x was a Python (PyInstaller) build: its runtime folder is not used by the Rust app.
-Type: filesandordirs; Name: "{app}\_internal"
+; 2.0.0 was a Rust build that put its licence files next to the exe; this build ships them
+; inside the app folder, so remove the old copies (the Rust library list no longer applies).
+Type: files; Name: "{app}\LICENSE.txt"
+Type: files; Name: "{app}\NOTICE.md"
+Type: files; Name: "{app}\Mukta-OFL.txt"
+Type: filesandordirs; Name: "{app}\licenses"
 
 [Files]
-; One self-contained exe: fonts, icon and C runtime are built in.
-Source: "..\target\release\CaptionShot.exe"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
-Source: "..\NOTICE.md"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\fonts\OFL.txt"; DestDir: "{app}"; DestName: "Mukta-OFL.txt"; Flags: ignoreversion
-Source: "..\licenses\*"; DestDir: "{app}\licenses"; Flags: ignoreversion
+Source: "..\dist\CaptionShot\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{group}\{#AppName}"; Filename: "{app}\{#AppExe}"

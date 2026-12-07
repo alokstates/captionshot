@@ -5,7 +5,7 @@
 <p align="center">
   <a href="https://github.com/alokstates/captionshot/releases/latest"><img src="https://img.shields.io/github/v/release/alokstates/captionshot?label=release&color=007AFF" alt="Latest release"></a>
   <a href="https://github.com/alokstates/captionshot/actions/workflows/build.yml"><img src="https://img.shields.io/github/actions/workflow/status/alokstates/captionshot/build.yml?branch=main&label=build" alt="Build status"></a>
-  <img src="https://img.shields.io/badge/platform-Windows-007AFF" alt="Platform: Windows">
+  <img src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-007AFF" alt="Platform: Windows 10 and 11">
   <a href="LICENSE"><img src="https://img.shields.io/github/license/alokstates/captionshot?color=007AFF" alt="MIT License"></a>
 </p>
 
@@ -17,26 +17,22 @@
   <a href="CONTRIBUTING.md">Contribute</a>
 </p>
 
-CaptionShot is a free, open-source screenshot tool that lives in your system tray. Press the hotkey, mark up the screen, add a caption, then save or copy the result.
+CaptionShot is a free, open-source screenshot tool that lives in your Windows system tray. Press the hotkey, mark up the screen, add a caption, then save or copy the result.
 
 ## Install
 
-CaptionShot runs on Windows 10 and 11 (64-bit). Open PowerShell and paste one line. Run the same line again to update.
+Open a terminal and paste one line. You don't need Python. Run the same line again to update.
 
 ```powershell
 irm https://raw.githubusercontent.com/alokstates/captionshot/main/install.ps1 | iex
 ```
 
-Or download `CaptionShot-Setup-windows-x64.exe` from the [latest release](https://github.com/alokstates/captionshot/releases/latest) and run it.
-
 | | |
 |---|---|
-| **Hotkey** | Print Screen (change it in Settings) |
+| **Hotkey** | Print Screen |
 | **Installs to** | `%LocalAppData%\Programs\CaptionShot` |
 | **Settings** | `%APPDATA%\CaptionShot` |
 | **Admin rights** | Not needed |
-
-Version 2 is a rewrite in Rust: one small, fast program with nothing else to install. Updating from version 1 keeps your settings and learned Hindi words.
 
 <details>
 <summary><b>What to expect on Windows</b></summary>
@@ -45,7 +41,6 @@ The install command sets CaptionShot to start when you sign in, and makes the Pr
 
 The app isn't code-signed, so a setup file downloaded through a browser may show "Windows protected your PC". Choose More info > Run anyway.
 </details>
-
 
 ## Features
 
@@ -73,18 +68,19 @@ Your settings stay in place, so a reinstall keeps them. To remove them too, dele
 
 ## Run or build from source
 
-You need [Rust](https://rustup.rs).
+You need Python 3.10 to 3.15.
 
-```powershell
-cargo run
+```bash
+python -m pip install -r packaging/requirements-build.txt
+python captionshot.py
 ```
 
-To build the installer, run `build.bat`. It runs the tests, builds the release app, runs its self-test, and makes `dist\CaptionShot-Setup-<version>.exe` with [Inno Setup](https://jrsoftware.org/isinfo.php) (installed for you if missing).
+To build the installer, run `build.bat`. It builds in a private `.venv-build` folder, runs the bug-fix tests (`tests/test_fixes.py`) and the packaged app's self-test, and writes `dist\CaptionShot-Setup-<version>.exe`.
 
 <details>
 <summary><b>Publishing a new version</b></summary>
 
-1. Change the version in `Cargo.toml`, `packaging/CaptionShot.iss` and `build.bat`.
+1. Change the version in `captionshot.py` (`APP_VERSION`), `packaging/CaptionShot.iss`, `packaging/version_info.txt` and `build.bat`.
 2. Commit, then tag and push:
 
    ```bash
@@ -92,7 +88,7 @@ To build the installer, run `build.bat`. It runs the tests, builds the release a
    git push origin main --tags
    ```
 
-GitHub Actions builds and tests the installer, publishes the release, and tests the install command on a clean Windows machine.
+GitHub Actions builds and tests it, publishes the release, then tests the install command on a clean Windows machine.
 </details>
 
 ## Contributing
