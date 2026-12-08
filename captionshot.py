@@ -4354,7 +4354,8 @@ class SettingsDialog(QDialog):
         self.upd_btn.setText(caption)
         self.upd_btn.setEnabled(kind not in ("busy", "progress", "ready"))
         self.upd_btn.setObjectName("primary" if kind == "available" else "")
-        self.upd_btn.setStyle(self.upd_btn.style())       # re-read the QSS for the new object name
+        self.upd_btn.style().unpolish(self.upd_btn)        # re-read the QSS for the new object name
+        self.upd_btn.style().polish(self.upd_btn)
         if kind == "ready":
             QTimer.singleShot(1200, lambda: self.updater.install(self.ctl.quit))   # let the text be read
 
