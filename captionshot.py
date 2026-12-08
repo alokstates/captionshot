@@ -12,7 +12,7 @@ from PySide6.QtCore import (Qt, QRect, QRectF, QPointF, QSizeF, QPoint, QSize, S
                             QTimer, QUrl, QUrlQuery, QLockFile, QDir, QByteArray)
 from PySide6.QtGui import (QGuiApplication, QPainter, QPen, QColor, QPixmap, QImage, QIcon,
                            QFont, QFontMetrics, QPainterPath, QPolygonF, QCursor, QKeySequence,
-                           QTextOption, QDesktopServices, QFontDatabase, QTextCursor, QPainterPathStroker, QRadialGradient)
+                           QTextOption, QDesktopServices, QFontDatabase, QTextCursor, QPainterPathStroker, QRadialGradient, QBrush)
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtNetwork import QNetworkAccessManager, QNetworkRequest, QNetworkReply
 from PySide6.QtWidgets import (QApplication, QWidget, QSystemTrayIcon, QMenu, QToolButton,
@@ -25,6 +25,9 @@ from PySide6.QtWidgets import (QApplication, QWidget, QSystemTrayIcon, QMenu, QT
 IS_WIN = sys.platform == "win32"
 IS_MAC = sys.platform == "darwin"
 UI_FONT = "Segoe UI" if IS_WIN else "Helvetica Neue" if IS_MAC else "Sans Serif"
+# Chrome (buttons, labels, badges) uses Bahnschrift, built into Windows 10/11. The caption and
+# stamp keep UI_FONT + Mukta: the editor must look exactly like the copied image (compose()).
+CHROME_FONT = UI_FONT
 MOD = "⌘" if IS_MAC else "Ctrl+"     # Qt maps Command to Ctrl on macOS
 APP_NAME = "CaptionShot"
 APP_VERSION = "2.1.0"
@@ -631,7 +634,7 @@ def chevron_png(color="#ececf1", up=False):
 
 def switch_png(on, t):
     """Apple-style switch drawn at 2x for the Settings window (QSS needs image files)."""
-    path = _asset(f"captionshot_switch_{'on' if on else 'off'}_{'d' if t['dark'] else 'l'}.png")
+    path = _asset(f"captionshot_switch_cobalt_{'on' if on else 'off'}_{'d' if t['dark'] else 'l'}.png")
     if os.path.exists(path):
         return path
     W, H = 76, 44
@@ -640,7 +643,7 @@ def switch_png(on, t):
     p = QPainter(pm)
     p.setRenderHint(QPainter.Antialiasing)
     p.setPen(Qt.NoPen)
-    p.setBrush(QColor("#34C759") if on else (QColor(120, 120, 128, 92) if t["dark"] else QColor(120, 120, 128, 40)))
+    p.setBrush(QColor(t["accent_fill"]) if on else (QColor(120, 120, 128, 92) if t["dark"] else QColor(120, 120, 128, 40)))
     p.drawRoundedRect(QRectF(2, 2, W - 4, H - 4), (H - 4) / 2, (H - 4) / 2)
     p.setBrush(QColor(0, 0, 0, 40))
     cx = W - H / 2 if on else H / 2
@@ -980,13 +983,14 @@ FONT_FAMILIES = [UI_FONT]          # + "Mukta" once load_fonts() finds it
 
 def load_fonts():
     """Register the bundled Mukta font so Hindi always renders in Mukta, on any PC."""
-    global UI_FONT
+    global UI_FONT, CHROME_FONT
     fams = set(QFontDatabase.families())
     if IS_MAC:                                   # SF Pro, the system UI font
         UI_FONT = QFontDatabase.systemFont(QFontDatabase.GeneralFont).family()
     elif IS_WIN and "Segoe UI Variable Text" in fams:   # Windows 11 system UI font
         UI_FONT = "Segoe UI Variable Text"
     FONT_FAMILIES[0] = UI_FONT
+    CHROME_FONT = "Bahnschrift" if "Bahnschrift" in fams else UI_FONT
     base = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
     folder = os.path.join(base, "fonts")
     found = False
@@ -1005,6 +1009,16 @@ def _font(px, bold=False):
     f.setFamilies(FONT_FAMILIES)       # Latin from UI font, Devanagari from Mukta
     f.setPixelSize(max(1, round(px)))
     f.setBold(bold)
+    return f
+
+
+def chrome_font(px, weight=QFont.Normal, stretch=QFont.Unstretched):
+    """Interface text (labels, badges, toasts): Bahnschrift, Mukta for Hindi words."""
+    f = QFont()
+    f.setFamilies([CHROME_FONT] + FONT_FAMILIES[1:])
+    f.setPixelSize(max(1, round(px)))
+    f.setWeight(weight)
+    f.setStretch(stretch)
     return f
 
 
@@ -1413,7 +1427,7 @@ class HoldBar(QWidget):
         lay.addWidget(dot, 0, Qt.AlignVCenter)
         lay.addSpacing(8)
         msg = QLabel(f"On hold — copy what you need, then press {ctl.settings['key_name']} or Resume")
-        msg.setFont(_font(13))
+        msg.setFont(chrome_font(13))
         msg.setContentsMargins(0, 0, 6, 0)
         lay.addWidget(msg, 0, Qt.AlignVCenter)
         lay.addWidget(divider(False))
@@ -1467,23 +1481,37 @@ class Toast(QWidget):
         self.setAttribute(Qt.WA_DeleteOnClose)
         self.text, self.screen_ = text, screen
         self.t = theme()
-        f = _font(14)
-        f.setWeight(QFont.Medium)
+        f = chrome_font(14, QFont.Medium)
         self.setFont(f)
         fm = QFontMetrics(f)
-        tr = fm.boundingRect(QRect(0, 0, 460, 2000), Qt.TextWordWrap, text)   # long messages wrap
+        tr = fm.boundingRect(QRect(0, 0, 420, 2000), Qt.TextWordWrap, text)   # long messages wrap
         self.text_w, self.text_h = tr.width(), max(tr.height(), fm.height())
-        w = self.text_w + 44 + 28
-        h = self.text_h + 26 + 28
+        w = self.CHIP + 12 + self.text_w + 18 + 14 + 28          # chip, gap, text, padding, shadow room
+        h = max(self.CHIP + 16, self.text_h + 22) + 28
         g = screen.availableGeometry()
-        self.setGeometry(g.center().x() - w // 2, g.bottom() - 90 - h, w, h)
+        # Bottom-right: clear of the capture's action bar, the way Windows shows notifications.
+        self.setGeometry(g.right() - 10 - w, g.bottom() - 20 - h, w, h)
         QTimer.singleShot(ms, self.close)
+
+    CHIP = 24
 
     def paintEvent(self, _):
         r = QRectF(self.rect()).adjusted(14, 8, -14, -20)
-        p = paint_soft_shadow(self, r, min(r.height() / 2, 20), self.t, keep=True)
+        p = paint_soft_shadow(self, r, 14, self.t, keep=True)
+        chip = QRectF(r.left() + 10, r.center().y() - self.CHIP / 2, self.CHIP, self.CHIP)
+        p.setPen(Qt.NoPen)
+        p.setBrush(cobalt_brush(self.t, chip))
+        p.drawRoundedRect(chip, 8, 8)
+        tick = QPainterPath()
+        tick.moveTo(chip.left() + 7, chip.center().y() + 0.5)
+        tick.lineTo(chip.left() + 10.5, chip.center().y() + 4)
+        tick.lineTo(chip.right() - 6.5, chip.center().y() - 4)
+        p.setPen(QPen(QColor("#ffffff"), 2.2, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+        p.setBrush(Qt.NoBrush)
+        p.drawPath(tick)
         p.setPen(QColor(self.t["label"]))
-        p.drawText(r.adjusted(22, 0, -22, 0), Qt.AlignCenter | Qt.TextWordWrap, self.text)
+        p.drawText(r.adjusted(10 + self.CHIP + 12, 0, -18, 0), Qt.AlignVCenter | Qt.AlignLeft | Qt.TextWordWrap,
+                   self.text)
         p.end()
 
 
@@ -1538,42 +1566,63 @@ def reduce_transparency():
 
 
 def theme():
+    """"Slide mount" look: porcelain (light) or ink (dark) chrome, cobalt from the logo tile.
+    The mount, caption and stamp stay white in both modes: they are the copied image."""
     dark, solid = system_dark(), reduce_transparency()
     if dark:
-        t = dict(dark=True, label="#f5f5f7", label2="#a1a1a6", accent="#0A84FF", on_accent="#ffffff",
-                 glass=QColor(36, 36, 40, 255 if solid else 168), border=QColor(255, 255, 255, 38),
-                 highlight=QColor(255, 255, 255, 46), hover="rgba(255,255,255,0.10)",
-                 selected="rgba(255,255,255,0.16)", sep="rgba(255,255,255,0.22)",
-                 menu="#2c2c2e", window="#1c1c1e", card="#2c2c2e", field="#3a3a3c",
-                 shadow=QColor(0, 0, 0, 120))
+        t = dict(dark=True, label="#f3f4f8", label2="#a3a8b8", accent="#7d97ff", on_accent="#ffffff",
+                 glass=QColor(24, 27, 38, 255 if solid else 214), border=QColor(255, 255, 255, 30),
+                 highlight=QColor(255, 255, 255, 34), hover="rgba(255,255,255,0.09)",
+                 selected="rgba(255,255,255,0.14)", sep="rgba(255,255,255,0.16)",
+                 menu="#1b1e2a", window="#12141c", card="#1b1e2a", field="#242836",
+                 shadow=QColor(4, 6, 16, 150))
     else:
-        t = dict(dark=False, label="#1d1d1f", label2="#6e6e73", accent="#007AFF", on_accent="#ffffff",
-                 glass=QColor(250, 250, 252, 255 if solid else 178), border=QColor(0, 0, 0, 26),
-                 highlight=QColor(255, 255, 255, 200), hover="rgba(0,0,0,0.06)",
-                 selected="rgba(0,0,0,0.09)", sep="rgba(0,0,0,0.16)",
-                 menu="#ffffff", window="#f2f2f7", card="#ffffff", field="#ffffff",
-                 shadow=QColor(0, 0, 0, 70))
+        t = dict(dark=False, label="#10131c", label2="#5b6172", accent="#1d3ff2", on_accent="#ffffff",
+                 glass=QColor(250, 250, 252, 255 if solid else 230), border=QColor(16, 19, 28, 22),
+                 highlight=QColor(255, 255, 255, 220), hover="rgba(16,19,28,0.06)",
+                 selected="rgba(16,19,28,0.09)", sep="rgba(16,19,28,0.12)",
+                 menu="#fbfbfd", window="#f1f2f6", card="#ffffff", field="#ffffff",
+                 shadow=QColor(12, 16, 34, 80))
     t["solid"] = solid
-    t["accent_fill"] = "#0071E3"      # behind white text: 4.70:1 (WCAG AA); system blue only 4.02/3.65
+    # Cobalt fill, lit from the top-left like the logo tile. White on the lightest stop: 4.72:1 (AA).
+    t["cobalt"] = ("#3a64ff", "#1d3ff2", "#0a1a9c")
+    t["accent_fill"] = "#1d3ff2"      # flat cobalt: white text 6.9:1
+    t["veil"] = QColor(12, 16, 34, 122)           # dims the screen around the shot (navy, not black)
+    t["mount"] = QColor("#ffffff")
+    t["mount_edge"] = QColor(16, 19, 28, 26)
     return t
+
+
+def cobalt_qss(t):
+    """QSS gradient for a cobalt fill (buttons, the active tool)."""
+    a, b, c = t["cobalt"]
+    return (f"qradialgradient(cx:0.3, cy:0.15, radius:1.1, fx:0.3, fy:0.15,"
+            f" stop:0 {a}, stop:0.55 {b}, stop:1 {c})")
+
+
+def cobalt_brush(t, r):
+    """Same cobalt fill for QPainter, over rect r."""
+    g = QRadialGradient(QPointF(r.left() + r.width() * 0.3, r.top() + r.height() * 0.15),
+                        max(r.width(), r.height()) * 1.1)
+    for pos, col in zip((0.0, 0.55, 1.0), t["cobalt"]):
+        g.setColorAt(pos, QColor(col))
+    return QBrush(g)
 
 
 def bar_css(t, radius):
     """Buttons are circles/capsules whose radius = bar radius - padding (concentric)."""
     return f"""
 QToolButton {{ background: transparent; border: none; border-radius: {radius}px; color: {t['label']};
-              font: 13px '{UI_FONT}'; }}
+              font: 13px '{CHROME_FONT}'; }}
 QToolButton:hover {{ background: {t['hover']}; }}
-QToolButton:checked {{ background: {t['selected']}; }}
-QToolButton#primary {{ color: {t['on_accent']}; font: 600 13px '{UI_FONT}'; padding: 0 14px;
-                      border-radius: {radius}px; border: 1px solid {QColor(t['accent_fill']).darker(115).name()};
-                      border-top-color: {QColor(t['accent_fill']).lighter(135).name()};
-                      background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
-                          stop:0 {t['accent_fill']}, stop:1 {QColor(t['accent_fill']).darker(112).name()}); }}
-QToolButton#primary:hover {{ background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
-                          stop:0 {t['accent_fill']}, stop:1 {QColor(t['accent_fill']).darker(104).name()}); }}
-QToolButton#primary:pressed {{ background: {QColor(t['accent_fill']).darker(110).name()};
-                              border-top-color: {QColor(t['accent_fill']).darker(115).name()}; }}
+QToolButton:checked {{ background: {cobalt_qss(t)}; color: {t['on_accent']}; }}
+QToolButton:checked:pressed {{ background: {t['cobalt'][2]}; }}
+QToolButton#primary {{ color: {t['on_accent']}; font: 600 13px '{CHROME_FONT}'; padding: 0 14px;
+                      border-radius: {radius}px; border: 1px solid {t['cobalt'][2]};
+                      border-top-color: {QColor(t['cobalt'][0]).lighter(118).name()};
+                      background: {cobalt_qss(t)}; }}
+QToolButton#primary:hover {{ border-top-color: {QColor(t['cobalt'][0]).lighter(130).name()}; }}
+QToolButton#primary:pressed {{ background: {t['cobalt'][1]}; border-top-color: {t['cobalt'][2]}; }}
 QFrame#sep {{ background: {t['sep']}; border: none; }}
 QLabel {{ color: {t['label']}; background: transparent; }}
 """
@@ -1643,8 +1692,7 @@ class TextButton(QToolButton):
             ih = ink.height() / d
             p.drawPixmap(QRectF(x, (self.height() - ih) / 2, iw, ih), pm, QRectF(ink))
             x += iw + ICON_TEXT_GAP
-        fg = self.t["on_accent"] if self.objectName() == "primary" else (
-            self.t["accent"] if self.isChecked() else self.t["label"])
+        fg = self.t["on_accent"] if self.objectName() == "primary" or self.isChecked() else self.t["label"]
         p.setPen(QColor(fg))
         p.setFont(self.font())
         p.drawText(QRectF(x, 0, tw + 2, self.height()), Qt.AlignLeft | Qt.AlignVCenter, self.text())
@@ -1661,7 +1709,7 @@ def text_button(text, icon=None, tip="", t=None, primary=False):
         b.setIconSize(QSize(16, 16))
     if primary:
         b.setObjectName("primary")
-    b.setStyleSheet("QToolButton { padding: 0; font: 600 13px; }")
+    b.setStyleSheet(f"QToolButton {{ padding: 0; font: 600 13px '{CHROME_FONT}'; }}")
     b.setToolTip(tip)
     b.setAccessibleName(text)
     b.setFocusPolicy(Qt.NoFocus)
@@ -1780,7 +1828,7 @@ def style_menu(menu, t):
     menu.setAttribute(Qt.WA_TranslucentBackground)
     menu.setStyleSheet(
         f"QMenu{{background:{t['menu']};color:{t['label']};border:1px solid {t['border'].name(QColor.HexArgb)};"
-        f"border-radius:12px;padding:5px;font:13px '{UI_FONT}';}}"
+        f"border-radius:12px;padding:5px;font:13px '{CHROME_FONT}';}}"
         "QMenu::item{padding:6px 18px;border-radius:7px;}"
         f"QMenu::item:selected{{background:{t['accent_fill']};color:{t['on_accent']};}}"
         f"QMenu::item:disabled{{color:{t['label2']};}}"
@@ -1791,7 +1839,7 @@ def tinted_icon(name, t, size=48):
     """Monochrome symbol in the label colour; accent tint when the button is on (selected)."""
     icon = QIcon()
     icon.addPixmap(make_icon(name, t["label"], size).pixmap(size, size), QIcon.Normal, QIcon.Off)
-    icon.addPixmap(make_icon(name, t["accent"], size).pixmap(size, size), QIcon.Normal, QIcon.On)
+    icon.addPixmap(make_icon(name, t["on_accent"], size).pixmap(size, size), QIcon.Normal, QIcon.On)  # on cobalt
     return icon
 
 
@@ -2054,6 +2102,10 @@ def tool_cursor(kind, dpr=1.0, color="#1c1c20"):
 
 BTN = 34
 MIN_SEL = 8
+# The mount: white frame around the shot; the caption is its lower strip when it sits below.
+MOUNT, MOUNT_R = 10, 14       # frame width and corner radius
+MOUNT_FOOT = MOUNT - CARD_IN  # white under the stamp (the editors already sit CARD_IN inside)
+MOUNT_GAP = 12                # mount to rail / action bar
 
 
 class Overlay(QWidget):
@@ -2067,7 +2119,7 @@ class Overlay(QWidget):
         self.t = theme()
         self.dim = QPixmap(pix)                    # screenshot with the dark veil baked in once
         dp = QPainter(self.dim)
-        dp.fillRect(self.dim.rect(), QColor(0, 0, 0, 120))
+        dp.fillRect(self.dim.rect(), self.t["veil"])
         dp.end()
         self.dpr = pix.devicePixelRatio()
         self.setScreen(screen)
@@ -2075,6 +2127,7 @@ class Overlay(QWidget):
         self.setMouseTracking(True)
         self.setCursor(select_cursor(screen.devicePixelRatio()))
         self._mouse = None                         # for the full-screen guide lines
+        self.mount_rect = None                     # white mount, set by _place_widgets
         self.setFocusPolicy(Qt.StrongFocus)
         self.sel = QRect()
         self.state = "idle"          # idle -> selecting -> ready
@@ -2239,7 +2292,7 @@ class Overlay(QWidget):
                                    f"Keeps this shot and pauses: go to any page or scroll, press {key}, drag.\n"
                                    "Each selection is kept. Finish with Copy.", self.t)
         self.add_btn.setCheckable(True)
-        self.add_btn.setStyleSheet(self.add_btn.styleSheet().replace("font: 600 13px;", "font: 13px;"))
+        self.add_btn.setStyleSheet(self.add_btn.styleSheet().replace("font: 600 13px", "font: 13px"))
         self.add_btn.clicked.connect(self.start_bulk)
         self.add_btn.setVisible(self.edit_index is None and not self.collage)
         self._mid_sep = self._sep(False)
@@ -2424,15 +2477,18 @@ class Overlay(QWidget):
         if self.state != "ready":
             return
         s, R, m = self.sel, self.rect(), 8
+        o = MOUNT + MOUNT_GAP                    # clear of the white mount around the shot
+        old_mount = self.mount_rect
+        self.mount_rect = s.adjusted(-MOUNT, -MOUNT, MOUNT, MOUNT)
         self.side.adjustSize()
         sw, sh = self.side.width(), self.side.height()
-        if s.right() + m + sw <= R.right():
-            x = s.right() + m
-        elif s.left() - m - sw >= 0:
-            x = s.left() - m - sw
+        if s.right() + o + sw <= R.right():
+            x = s.right() + o
+        elif s.left() - o - sw >= 0:
+            x = s.left() - o - sw
         else:
             x = s.right() - sw - m
-        self.side.move(x, max(0, min(s.top(), R.bottom() - sh)))
+        self.side.move(x, max(0, min(s.top() - MOUNT, R.bottom() - sh)))
         side = self.side.geometry()
         side_out = not side.intersects(s)
 
@@ -2442,11 +2498,12 @@ class Overlay(QWidget):
             self.stamp.document().size().height()) + 2))[1]
 
         # free areas around the selection (screen minus selection, minus the side toolbar)
-        right_x = (side.right() + 1 if side_out and side.left() > s.right() else s.right() + 1) + m
-        left_r = (side.left() - 1 if side_out and side.right() < s.left() else s.left() - 1) - m
+        right_x = side.right() + 1 + m if side_out and side.left() > s.right() else s.right() + 1 + o
+        left_r = side.left() - 1 - m if side_out and side.right() < s.left() else s.left() - 1 - o
+        # Below: the caption is the mount's lower strip, joined to the shot (as in the copied image).
         areas = {
-            "below": QRect(s.left(), s.bottom() + 1 + m, s.width(), R.bottom() - s.bottom() - m),
-            "above": QRect(s.left(), 0, s.width(), s.top() - m),
+            "below": QRect(s.left(), s.bottom() + 1, s.width(), R.bottom() - s.bottom()),
+            "above": QRect(s.left(), 0, s.width(), s.top() - o),
             "right": QRect(right_x, 0, R.right() - right_x - m, R.height()),
             "left": QRect(m, 0, left_r - m, R.height()),
         }
@@ -2459,6 +2516,9 @@ class Overlay(QWidget):
         def plan(name):
             """(x, y, width, caption_h, stamp_h) for an area, or None if it does not fit."""
             A = areas[name]
+            if name == "below" and not self.caption_open:   # folded: clear the mount's bottom edge
+                A = A.adjusted(0, o, 0, 0)
+            g = MOUNT_FOOT + MOUNT_GAP if name == "below" and self.caption_open else m
             if name in ("below", "above"):
                 w = s.width()
             else:
@@ -2467,13 +2527,13 @@ class Overlay(QWidget):
                     return None
             if self.caption_open:
                 st = sd_h(w - 2 * CARD_IN) + CARD_IN
-                need_min = min_cap + st + m + ah
+                need_min = min_cap + st + g + ah
                 if A.height() < need_min:
                     return None
                 self.caption.document().setTextWidth(w - 2 * CARD_IN)
                 want = max(40, math.ceil(self.caption.document().size().height()) + 2) + CARD_IN
-                ch = min(want, A.height() - st - m - ah)
-                total = ch + st + m + ah
+                ch = min(want, A.height() - st - g - ah)
+                total = ch + st + g + ah
             else:
                 st = ch = 0
                 total = max(ah, BUBBLE)
@@ -2495,6 +2555,7 @@ class Overlay(QWidget):
                 break
         if chosen is None and self.caption_open:      # shot fills the screen: fold, never cover it
             self.caption_open = False
+            self.mount_rect = old_mount              # so the second pass repaints the old mount
             return self._place_widgets()
         if chosen is None:                             # even the button row has no outside spot
             chosen = ("inside", max(0, s.right() - aw - BUBBLE - 2 * m), max(0, s.bottom() - ah - m),
@@ -2519,10 +2580,17 @@ class Overlay(QWidget):
             self.stamp.setFixedHeight(st - CARD_IN)
             self.caption.move(x + CARD_IN, y + CARD_IN)
             self.stamp.move(x + CARD_IN, y + ch)
-            self.card.set_card(QRect(x, y, w, ch + st))
-            self.card.show()
-            ay = y + ch + st + m
-            ax = x + w - aw if name != "right" else x
+            if name == "below":                        # the mount itself is the card
+                self.card.hide()
+                self.mount_rect = QRect(s.left() - MOUNT, s.top() - MOUNT, s.width() + 2 * MOUNT,
+                                        s.height() + ch + st + MOUNT + MOUNT_FOOT)
+                ay = y + ch + st + MOUNT_FOOT + MOUNT_GAP
+                ax = s.right() + MOUNT - aw + 1
+            else:
+                self.card.set_card(QRect(x, y, w, ch + st))
+                self.card.show()
+                ay = y + ch + st + m
+                ax = x + w - aw if name != "right" else x
             self.bubble.hide()
             self.caption.show()
             self.stamp.show()
@@ -2540,6 +2608,9 @@ class Overlay(QWidget):
             self.bubble.raise_()
             ay = y + (max(ah, BUBBLE) - ah) // 2
         self.actions.move(max(0, min(ax, R.right() - aw)), ay)
+        if self.mount_rect != old_mount:         # caption grew or shrank: repaint the mount + shadow
+            dirty = self.mount_rect if old_mount is None else self.mount_rect.united(old_mount)
+            self.update(dirty.adjusted(-24, -24, 24, 30))
 
     # ---- tools
     def set_tool(self, kind):
@@ -2971,6 +3042,10 @@ class Overlay(QWidget):
         p.setClipRegion(e.region())
         for rr in e.region():                    # per strip: two guide lines != the whole screen
             self._blit(p, self.dim, rr)
+        mounted = self.state == "ready" and self.mount_rect is not None and not self.sel.isNull()
+        if mounted:
+            self._paint_mount(p, e.region())
+        for rr in e.region():
             lit = rr.intersected(self.sel)
             if not lit.isEmpty():
                 self._blit(p, self.pix, lit)
@@ -2988,7 +3063,7 @@ class Overlay(QWidget):
             if bulk_on(self.ctl) and self.edit_index is None:
                 n = len(getattr(self.ctl, "session", [])) + 1
                 hint = f"Bulk  ·  drag to keep shot {n}   ·   Esc to stop"
-            f = _font(14)
+            f = chrome_font(14)
             p.setFont(f)
             w = QFontMetrics(f).horizontalAdvance(hint) + 40
             self._pill(p, QRect(self.width_() // 2 - w // 2, 32, w, 38), hint)
@@ -3004,33 +3079,81 @@ class Overlay(QWidget):
             p.drawRoundedRect(b, 4, 4)
             p.setPen(QPen(QColor(self.t["accent"]), 1.5, Qt.DashLine))
             p.drawRoundedRect(b, 4, 4)
-        # dotted border: white base with black dots, readable on any background
         p.setRenderHint(QPainter.Antialiasing, False)
         p.setBrush(Qt.NoBrush)
-        p.setPen(QPen(QColor("#ffffff"), 1))
-        p.drawRect(self.sel)
-        dots = QPen(QColor("#000000"), 1, Qt.CustomDashLine)
-        dots.setDashPattern([3, 3])
-        p.setPen(dots)
-        p.drawRect(self.sel)
+        if mounted:                              # the shot's window in the mount: one fine edge
+            p.setPen(QPen(self.t["mount_edge"], 1))
+            p.drawRect(self.sel.adjusted(-1, -1, 0, 0))
+        else:                                    # dragging: white edge with a cobalt line inside
+            p.setPen(QPen(QColor("#ffffff"), 1))
+            p.drawRect(self.sel.adjusted(-1, -1, 0, 0))
+            p.setPen(QPen(QColor(self.t["cobalt"][1]), 1))
+            p.drawRect(self.sel)
         p.setRenderHint(QPainter.Antialiasing)
-        # size badge
-        f = _font(12)
-        p.setFont(f)
-        label = f"{round(self.sel.width() * self.dpr)} × {round(self.sel.height() * self.dpr)}"
-        bw = QFontMetrics(f).horizontalAdvance(label) + 18
-        by = self.sel.top() - 28 if self.sel.top() >= 30 else self.sel.top() + 6
-        self._pill(p, QRect(self.sel.left(), by, bw, 22), label)
+        self._paint_size_tab(p, mounted)
         if self.state == "ready":
-            for pt in self.handle_points().values():          # white knobs with a soft edge
+            for pt in self.handle_points().values():          # white knobs, cobalt ring
+                c = QPointF(pt)
                 p.setPen(Qt.NoPen)
-                p.setBrush(QColor(0, 0, 0, 55))
-                p.drawEllipse(QPointF(pt) + QPointF(0, 0.8), 5.6, 5.6)
-                p.setPen(QPen(QColor(0, 0, 0, 40), 0.8))
+                p.setBrush(QColor(12, 16, 34, 60))
+                p.drawEllipse(c + QPointF(0, 1), 7.5, 7.5)
+                p.setPen(QPen(QColor(self.t["cobalt"][1]), 2.5))
                 p.setBrush(QColor("#ffffff"))
-                p.drawEllipse(QPointF(pt), 4.8, 4.8)
+                p.drawEllipse(c, 5.5, 5.5)
         if self.size_preview is not None and self.tool:
             self._paint_size_preview(p, self.size_preview)
+
+    def _paint_mount(self, p, region):
+        """White mount around the shot (and the caption strip when it sits below), lifted off
+        the dimmed screen by a soft navy shadow. Only the dirty strips are painted."""
+        r = QRectF(self.mount_rect)
+        if not region.intersects(self.mount_rect.adjusted(-24, -24, 24, 30)):
+            return
+        p.save()
+        p.setRenderHint(QPainter.Antialiasing)
+        p.setPen(Qt.NoPen)
+        sh = self.t["shadow"]
+        for i in range(14, 0, -2):                           # soft shadow, falling downward
+            c = QColor(sh)
+            c.setAlpha(int(sh.alpha() * 0.16 * (1 - i / 15)))
+            p.setBrush(c)
+            p.drawRoundedRect(r.adjusted(-i, -i + 8, i, i + 8), MOUNT_R + i, MOUNT_R + i)
+        p.setBrush(self.t["mount"])
+        p.setPen(QPen(self.t["mount_edge"], 1))
+        p.drawRoundedRect(r.adjusted(0.5, 0.5, -0.5, -0.5), MOUNT_R, MOUNT_R)
+        if self.caption_open and getattr(self, "caption_place", "") == "below":
+            p.setRenderHint(QPainter.Antialiasing, False)    # the same rule as the copied image
+            p.setPen(QPen(CAP_LINE, 1))
+            y = self.sel.bottom() + 1
+            p.drawLine(self.sel.left(), y, self.sel.right(), y)
+        p.restore()
+
+    def _paint_size_tab(self, p, mounted):
+        """Cobalt tab with the size in real pixels; it crosses the mount's top edge."""
+        f = chrome_font(13, QFont.DemiBold, QFont.SemiCondensed)
+        p.setFont(f)
+        label = f"{round(self.sel.width() * self.dpr)} × {round(self.sel.height() * self.dpr)}"
+        fm = QFontMetrics(f)
+        h, dot = 24, 6
+        w = fm.horizontalAdvance(label) + 20 + dot + 6
+        top = self.mount_rect.top() if mounted else self.sel.top()
+        x = (self.mount_rect.left() + 14) if mounted else self.sel.left()
+        y = top - h // 2 if mounted else top - h - 6
+        if y < 4:                                            # no room above: tuck it inside
+            y = self.sel.top() + 6
+            x = self.sel.left() + 6
+        r = QRectF(x, y, w, h)
+        p.save()
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(12, 16, 34, 70))
+        p.drawRoundedRect(r.translated(0, 1.5), 7, 7)
+        p.setBrush(cobalt_brush(self.t, r))
+        p.drawRoundedRect(r, 7, 7)
+        p.setBrush(QColor("#e53935"))                        # the logo's red dot
+        p.drawEllipse(QPointF(r.left() + 10 + dot / 2, r.center().y()), dot / 2, dot / 2)
+        p.setPen(QColor("#ffffff"))
+        p.drawText(r.adjusted(10 + dot + 6, 0, -10, 0), Qt.AlignVCenter | Qt.AlignLeft, label)
+        p.restore()
 
     def _paint_size_preview(self, p, pos):
         size = self.effective_size()
@@ -3058,7 +3181,7 @@ class Overlay(QWidget):
             p.setBrush(Qt.NoBrush)
             p.drawEllipse(QPointF(pos), d / 2 + 2.5, d / 2 + 2.5)
             label, top = f"Size {self.width}", int(pos.y() - d / 2)
-        f = _font(12, bold=True)
+        f = chrome_font(12, QFont.DemiBold)
         p.setFont(f)
         lw = QFontMetrics(f).horizontalAdvance(label) + 18
         self._pill(p, QRect(pos.x() - lw // 2, top - 34, lw, 24), label)
@@ -3393,8 +3516,8 @@ QScrollBar:vertical {{ background: transparent; width: 10px; margin: 2px; }}
 QScrollBar::handle:vertical {{ background: {t['sep']}; border-radius: 3px; min-height: 30px; }}
 QScrollBar::handle:vertical:hover {{ background: {t['label2']}; }}
 QScrollBar::add-line, QScrollBar::sub-line, QScrollBar::add-page, QScrollBar::sub-page {{ height: 0; background: none; }}
-QLabel#title {{ font: 600 15px '{UI_FONT}'; }}
-QLabel#hint {{ color: {t['label2']}; font: 12px '{UI_FONT}'; }}
+QLabel#title {{ font: 600 15px '{CHROME_FONT}'; }}
+QLabel#hint {{ color: {t['label2']}; font: 12px '{CHROME_FONT}'; }}
 """)
         self.setObjectName("composer")
         self.setAttribute(Qt.WA_StyledBackground, True)
@@ -3555,7 +3678,7 @@ QLabel#hint {{ color: {t['label2']}; font: 12px '{UI_FONT}'; }}
         num = QLabel(str(i + 1))
         num.setFixedSize(24, 24)
         num.setAlignment(Qt.AlignCenter)
-        num.setStyleSheet("background:#0071E3;color:#fff;border-radius:12px;font:600 12px;")
+        num.setStyleSheet(f"background:{self.t['accent_fill']};color:#fff;border-radius:12px;font:600 12px '{CHROME_FONT}';")
         top.addWidget(num, 0, Qt.AlignTop)
         thumb = QLabel()
         thumb.setAlignment(Qt.AlignCenter)
@@ -3727,7 +3850,7 @@ class CollectBar(QWidget):
         lay.addWidget(dot, 0, Qt.AlignVCenter)
         lay.addSpacing(8)
         self.msg = QLabel()
-        self.msg.setFont(_font(13))
+        self.msg.setFont(chrome_font(13))
         self.msg.setContentsMargins(0, 0, 6, 0)      # breathing room before the divider
         lay.addWidget(self.msg, 0, Qt.AlignVCenter)
         lay.addWidget(divider(False))          # message | actions
@@ -3767,7 +3890,7 @@ class CollectBar(QWidget):
             b.setObjectName("primary" if primary else "")
             b.setIcon(make_icon("copy" if b is self.cp else "grid",
                                 self.t["on_accent"] if primary else self.t["label"]))
-            b.setStyleSheet("QToolButton { padding: 0; font: 600 13px; }")   # same box either way
+            b.setStyleSheet(f"QToolButton {{ padding: 0; font: 600 13px '{CHROME_FONT}'; }}")   # same box either way
             b.style().unpolish(b)
             b.style().polish(b)
             fx = b.graphicsEffect()
@@ -3816,8 +3939,8 @@ class Alert(QDialog):
         self.t = t = theme()
         self._drag = None
         self.setStyleSheet(bar_css(t, 10) + f"""
-QLabel#title {{ color: {t['label']}; font: 600 14px '{UI_FONT}'; }}
-QLabel#text {{ color: {t['label2']}; font: 13px '{UI_FONT}'; }}
+QLabel#title {{ color: {t['label']}; font: 600 14px '{CHROME_FONT}'; }}
+QLabel#text {{ color: {t['label2']}; font: 13px '{CHROME_FONT}'; }}
 QToolButton {{ border-radius: 8px; }}
 QToolButton#secondary {{ background: {t['hover']}; }}
 QToolButton#secondary:hover {{ background: {t['selected']}; }}
@@ -3946,20 +4069,20 @@ class KeyCapture(Alert):
 def settings_css(t):
     return f"""
 QDialog {{ background: {t['window']}; }}
-QLabel {{ color: {t['label']}; font: 13px '{UI_FONT}'; background: transparent; }}
+QLabel {{ color: {t['label']}; font: 13px '{CHROME_FONT}'; background: transparent; }}
 QGroupBox {{ background: {t['card']}; border: none; border-radius: 10px; margin-top: 26px;
-            padding: 12px 14px 10px 14px; font: 600 12px '{UI_FONT}'; color: {t['label2']}; }}
+            padding: 12px 14px 10px 14px; font: 600 12px '{CHROME_FONT}'; color: {t['label2']}; }}
 QGroupBox::title {{ subcontrol-origin: margin; subcontrol-position: top left; left: 25px; top: 4px;
                    padding: 0; color: {t['label2']}; }}
-QCheckBox {{ color: {t['label']}; font: 13px '{UI_FONT}'; spacing: 0px; padding: 4px 0; }}
+QCheckBox {{ color: {t['label']}; font: 13px '{CHROME_FONT}'; spacing: 0px; padding: 4px 0; }}
 QCheckBox::indicator {{ width: 38px; height: 22px; }}
 QCheckBox::indicator:unchecked {{ image: url({switch_png(False, t)}); }}
 QCheckBox::indicator:checked {{ image: url({switch_png(True, t)}); }}
 QPushButton {{ background: {t['field']}; color: {t['label']}; border: 1px solid {t['border'].name(QColor.HexArgb)};
-              border-radius: 7px; padding: 5px 14px; font: 13px '{UI_FONT}'; }}
+              border-radius: 7px; padding: 5px 14px; font: 13px '{CHROME_FONT}'; }}
 QPushButton:hover {{ background: {t['hover']}; }}
 QSpinBox {{ background: {t['field']}; color: {t['label']}; border: 1px solid {t['border'].name(QColor.HexArgb)};
-           border-radius: 6px; padding: 3px 24px 3px 8px; min-width: 56px; max-width: 84px; font: 13px '{UI_FONT}';
+           border-radius: 6px; padding: 3px 24px 3px 8px; min-width: 56px; max-width: 84px; font: 13px '{CHROME_FONT}';
            selection-background-color: {t['accent_fill']}; selection-color: #ffffff; }}
 QSpinBox:focus {{ border: 1px solid {t['accent']}; }}
 /* Stepper (like macOS): up and down chevrons stacked on the right, each half the height */
