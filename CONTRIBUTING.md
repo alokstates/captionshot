@@ -14,20 +14,18 @@ Public issues can be seen by everyone, so check any screenshots for private info
 ## Changing the code
 
 1. Fork the repo and create a branch.
-2. Install Rust from [rustup.rs](https://rustup.rs), then run the app from source:
+2. Run the app from source (Python 3.10 to 3.15):
 
-   ```powershell
-   cargo run
+   ```bash
+   python -m pip install -r packaging/requirements-build.txt
+   python captionshot.py
    ```
 
-   `cargo run -- --capture` opens the capture screen at once, and `cargo run -- --selftest` runs the built-in check.
-3. Run `cargo test`. If your change affects how something looks, try it at 100% and 150% display scaling.
-4. Run `build.bat` to build the installer and the release self-test.
+3. Run `python tests/test_fixes.py`. If your change affects how something looks, try it at 100% and 150% display scaling.
+4. Run `build.bat` to build the installer and run the packaged app's self-test.
 5. Open a pull request saying what changed and why. GitHub builds and tests it on Windows.
 
-The code is in `src/`: `app.rs` runs the tray app and its windows, `overlay.rs` is the capture screen,
-`composer.rs` combines several shots, and `render.rs` draws the final image. Please keep changes focused, and open
-an issue first for anything large.
+The app is a single file, `captionshot.py`. Please keep changes focused, and open an issue first for anything large.
 
 ## Licence
 

@@ -2,7 +2,7 @@
 ; Per-user install: no admin rights, no UAC prompt. Built by build.bat.
 
 #define AppName "CaptionShot"
-#define AppVersion "2.0.0"
+#define AppVersion "2.2.0"
 #define AppExe "CaptionShot.exe"
 
 [Setup]
@@ -41,16 +41,15 @@ Name: "prtsc"; Description: "Use the Print Screen key for {#AppName} (turns off 
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Options:"; Flags: unchecked
 
 [InstallDelete]
-; v1.x was a Python (PyInstaller) build: its runtime folder is not used by the Rust app.
-Type: filesandordirs; Name: "{app}\_internal"
+; 2.0.0 was a Rust build that put its licence files next to the exe; this build ships them
+; inside the app folder, so remove the old copies (the Rust library list no longer applies).
+Type: files; Name: "{app}\LICENSE.txt"
+Type: files; Name: "{app}\NOTICE.md"
+Type: files; Name: "{app}\Mukta-OFL.txt"
+Type: filesandordirs; Name: "{app}\licenses"
 
 [Files]
-; One self-contained exe: fonts, icon and C runtime are built in.
-Source: "..\target\release\CaptionShot.exe"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
-Source: "..\NOTICE.md"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\fonts\OFL.txt"; DestDir: "{app}"; DestName: "Mukta-OFL.txt"; Flags: ignoreversion
-Source: "..\licenses\*"; DestDir: "{app}\licenses"; Flags: ignoreversion
+Source: "..\dist\CaptionShot\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{group}\{#AppName}"; Filename: "{app}\{#AppExe}"
@@ -58,12 +57,26 @@ Name: "{group}\Uninstall {#AppName}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopicon
 
 [Registry]
+; An in-app update (/UPDATE) leaves these as the user last set them in Settings.
 ; Same value name the app's own "Start with Windows" switch uses, so both stay in sync.
-Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "{#AppName}"; ValueData: """{app}\{#AppExe}"""; Flags: uninsdeletevalue; Tasks: startup
-Root: HKCU; Subkey: "Control Panel\Keyboard"; ValueType: dword; ValueName: "PrintScreenKeyForSnippingEnabled"; ValueData: 0; Tasks: prtsc
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "{#AppName}"; ValueData: """{app}\{#AppExe}"""; Flags: uninsdeletevalue; Tasks: startup; Check: not IsUpdate
+Root: HKCU; Subkey: "Control Panel\Keyboard"; ValueType: dword; ValueName: "PrintScreenKeyForSnippingEnabled"; ValueData: 0; Tasks: prtsc; Check: not IsUpdate
 
 [Run]
 Filename: "{app}\{#AppExe}"; Description: "Start {#AppName} now"; Flags: nowait postinstall skipifsilent
+; Settings > Updates runs this installer with /SILENT /UPDATE after quitting the app: open it again.
+Filename: "{app}\{#AppExe}"; Flags: nowait; Check: IsUpdate
 
 ; Uninstall keeps %APPDATA%\CaptionShot (settings, learned Hindi words) so a reinstall keeps them,
 ; and leaves the Print Screen setting as the user chose it.
+
+[Code]
+function IsUpdate: Boolean;
+var
+  I: Integer;
+begin
+  Result := False;
+  for I := 1 to ParamCount do
+    if CompareText(ParamStr(I), '/UPDATE') = 0 then
+      Result := True;
+end;

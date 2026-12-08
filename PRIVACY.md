@@ -17,7 +17,7 @@ The project does not run a server, so the project never receives your screenshot
 If your save folder is synced by a service such as OneDrive or iCloud, that service will receive your saved
 screenshots under its own terms. The same applies to your clipboard if you use clipboard sync.
 
-## The one thing sent over the internet: Hindi typing
+## Sent over the internet: Hindi typing
 
 Hindi typing is off until you turn it on. While it is on, each word in your caption is sent to Google's Input
 Tools service (`inputtools.google.com`) as you type it, to get Hindi spelling suggestions. Google receives the
@@ -27,6 +27,14 @@ The project has no control over how Google handles this data. See
 [Google's Privacy Policy](https://policies.google.com/privacy).
 
 To avoid this, leave Hindi typing off. If your computer is offline, the app uses its built-in suggestions instead.
+
+## Sent over the internet: checking for updates
+
+Only when you click **Check for updates** in Settings, the app asks GitHub's release API
+(`api.github.com`) for the latest CaptionShot version. If you then click **Update**, it downloads the
+installer and its checksum file from the project's GitHub releases page. GitHub receives these requests and,
+as with any internet request, your IP address; the app sends no screenshots, captions or settings. The app
+never checks on its own. See [GitHub's Privacy Statement](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement).
 
 ## What your screenshots can reveal
 
