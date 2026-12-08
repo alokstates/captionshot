@@ -138,6 +138,119 @@ def test_bug6_toasts_stack_upward():
     assert b.y() < a.y() and b.geometry().bottom() - 20 < a.geometry().top() + 8, (a.geometry(), b.geometry())
 
 
+
+def test_update_version_and_checksum_parsing():
+    assert cs.version_tuple("v2.2.0") == (2, 2, 0) and cs.version_tuple("2.10") == (2, 10, 0)
+    assert cs.version_tuple("v2.2.0-beta") is None and cs.version_tuple("") is None
+    assert cs.version_tuple("v2.10.0") > cs.version_tuple("2.9.9")
+    h = "ab" * 32
+    sums = f"{'cd' * 32}  other.exe\n{h}  {cs.UPDATE_ASSET}\n"
+    assert cs.sha256_from_sums(sums, cs.UPDATE_ASSET) == h
+    assert cs.sha256_from_sums("nothing here", cs.UPDATE_ASSET) is None
+
+
+def _fake_github(tag, installer, sums_for=None):
+    """A local stand-in for GitHub: release JSON, the installer and SHA256SUMS.txt."""
+    import hashlib, http.server, json as _json, threading as _th
+    files = {}
+
+    class H(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            body = files.get(self.path)
+            self.send_response(200 if body is not None else 404)
+            self.send_header("Content-Length", str(len(body or b"")))
+            self.end_headers()
+            self.wfile.write(body or b"")
+
+        def log_message(self, *a):
+            pass
+
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+    base = f"http://127.0.0.1:{srv.server_address[1]}"
+    dl = base + "/dl/"
+    digest = hashlib.sha256(sums_for if sums_for is not None else installer).hexdigest()
+    files["/api"] = _json.dumps({"tag_name": tag, "assets": [
+        {"name": cs.UPDATE_ASSET, "browser_download_url": dl + cs.UPDATE_ASSET},
+        {"name": cs.UPDATE_SUMS, "browser_download_url": dl + cs.UPDATE_SUMS}]}).encode()
+    files["/dl/" + cs.UPDATE_ASSET] = installer
+    files["/dl/" + cs.UPDATE_SUMS] = f"{digest}  {cs.UPDATE_ASSET}\n".encode()
+    _th.Thread(target=srv.serve_forever, daemon=True).start()
+    return srv, base, dl
+
+
+def _run_updater(tag, installer, sums_for=None, download=True):
+    from PySide6.QtCore import QEventLoop, QTimer
+    srv, base, dl = _fake_github(tag, installer, sums_for)
+    old = cs.UPDATE_DL, cs.can_self_update
+    cs.UPDATE_DL, cs.can_self_update = dl, (lambda: True)
+    try:
+        u = cs.Updater(api=base + "/api")
+        seen = []
+        loop = QEventLoop()
+
+        def on(kind, text):
+            seen.append(kind)
+            if kind == "available" and download:
+                u.download()
+            elif kind in ("latest", "ready", "error") or (kind == "available" and not download):
+                loop.quit()
+        u.changed.connect(on)
+        QTimer.singleShot(15000, loop.quit)
+        u.check()
+        loop.exec()
+        return u, seen
+    finally:
+        cs.UPDATE_DL, cs.can_self_update = old
+        srv.shutdown()
+
+
+def test_update_downloads_and_verifies_a_newer_release():
+    blob = os.urandom(300_000)
+    u, seen = _run_updater("v99.0.0", blob)
+    assert seen[-1] == "ready", seen
+    with open(u.path, "rb") as f:
+        assert f.read() == blob
+    assert u.path.endswith("CaptionShot-Setup-99.0.0.exe"), u.path
+    os.remove(u.path)
+
+
+def test_update_refuses_a_download_that_fails_its_checksum():
+    u, seen = _run_updater("v99.0.0", b"tampered", sums_for=b"original")
+    assert seen[-1] == "error", seen
+
+
+def test_update_same_or_older_release_is_latest():
+    for tag in (f"v{cs.APP_VERSION}", "v2.0.0"):
+        u, seen = _run_updater(tag, b"x")
+        assert seen[-1] == "latest", (tag, seen)
+
+
+def test_update_ignores_downloads_from_other_hosts():
+    """Asset links must point at the project's own GitHub releases, or Update opens the web page."""
+    from PySide6.QtCore import QEventLoop, QTimer
+    srv, base, dl = _fake_github("v99.0.0", b"x")
+    try:
+        u = cs.Updater(api=base + "/api")          # cs.UPDATE_DL is still github.com
+        loop = QEventLoop()
+        seen = []
+        u.changed.connect(lambda k, t: (seen.append(k), loop.quit() if k != "busy" else None))
+        QTimer.singleShot(15000, loop.quit)
+        u.check()
+        loop.exec()
+        assert seen[-1] == "available" and u.asset_url is None and u.sums_url is None, (seen, u.asset_url)
+    finally:
+        srv.shutdown()
+
+
+def test_settings_shows_the_update_row():
+    d = cs.SettingsDialog(Ctl())
+    assert d.upd_btn.text() == "Check for updates" and cs.APP_VERSION in d.upd_lbl.text()
+    d._update_state("available", "Version 99.0.0 is ready to install.")
+    assert d.upd_btn.objectName() == "primary" and d.upd_btn.isEnabled()
+    d._update_state("progress", "Downloading… 40%")
+    assert not d.upd_btn.isEnabled()
+
+
 if __name__ == "__main__":
     failed = 0
     for name, fn in list(globals().items()):

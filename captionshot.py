@@ -122,6 +122,7 @@ if IS_WIN:
     kernel32.GetCurrentThreadId.restype = wintypes.DWORD
     kernel32.CreateMutexW.argtypes = [ctypes.c_void_p, wintypes.BOOL, wintypes.LPCWSTR]
     kernel32.CreateMutexW.restype = wintypes.HANDLE
+    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
 
 
 if IS_WIN:
@@ -4066,6 +4067,138 @@ class KeyCapture(Alert):
             self._take(e)
 
 
+# ---------------------------------------------------------------- updates
+# Settings > Updates. Nothing is sent until the user clicks: one request to GitHub's release API,
+# then (on "Update") the release's installer and its SHA256SUMS.txt. The installer runs silently,
+# keeps the user's install options, and opens the app again (/UPDATE, see packaging/CaptionShot.iss).
+UPDATE_REPO = "alokstates/captionshot"
+UPDATE_API = f"https://api.github.com/repos/{UPDATE_REPO}/releases/latest"
+UPDATE_PAGE = f"https://github.com/{UPDATE_REPO}/releases/latest"
+UPDATE_ASSET = "CaptionShot-Setup-windows-x64.exe"     # build.yml gives the installer this name
+UPDATE_SUMS = "SHA256SUMS.txt"
+UPDATE_DL = f"https://github.com/{UPDATE_REPO}/releases/download/"   # downloads only from here
+UPDATE_ARGS = ["/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CLOSEAPPLICATIONS", "/UPDATE"]
+
+
+def version_tuple(v):
+    """'v2.1.0' -> (2, 1, 0); None if it isn't a plain version number."""
+    m = re.fullmatch(r"v?(\d+)\.(\d+)(?:\.(\d+))?", (v or "").strip())
+    return tuple(int(x or 0) for x in m.groups()) if m else None
+
+
+def sha256_from_sums(text, name):
+    """The hash for `name` in a sha256sum listing ('<64 hex>  <name>'), or None."""
+    for line in text.splitlines():
+        parts = line.split()
+        if len(parts) == 2 and parts[1].lstrip("*") == name and re.fullmatch(r"[0-9a-fA-F]{64}", parts[0]):
+            return parts[0].lower()
+    return None
+
+
+def can_self_update():
+    """Only the installed Windows app can replace itself; elsewhere "Update" opens the release page."""
+    return IS_WIN and getattr(sys, "frozen", False)
+
+
+class Updater(QObject):
+    """Check -> download -> verify -> run the installer. Emits changed(kind, text) with kind one of
+    busy, latest, available, progress, ready, error."""
+    changed = Signal(str, str)
+
+    def __init__(self, parent=None, api=UPDATE_API):
+        super().__init__(parent)
+        self.api = api
+        self.nam = QNetworkAccessManager(self)
+        self.version = self.asset_url = self.sums_url = self.path = None
+        self.expected = None
+
+    def _get(self, url, timeout_ms):
+        req = QNetworkRequest(QUrl(url))
+        req.setRawHeader(b"User-Agent", f"{APP_NAME}/{APP_VERSION}".encode())
+        req.setTransferTimeout(timeout_ms)       # no bytes for this long -> give up
+        return self.nam.get(req)
+
+    def _fail(self, text):
+        self.changed.emit("error", text)
+
+    def check(self):
+        self.changed.emit("busy", "Checking for updates…")
+        r = self._get(self.api, 15000)
+        r.finished.connect(lambda r=r: self._checked(r))
+
+    def _checked(self, r):
+        r.deleteLater()
+        if r.error() != QNetworkReply.NoError:
+            return self._fail("Couldn't reach GitHub. Check your connection and try again.")
+        try:
+            data = json.loads(bytes(r.readAll()).decode("utf-8"))
+            tag = str(data["tag_name"])
+            assets = {a["name"]: a["browser_download_url"] for a in data.get("assets", [])}
+        except (ValueError, KeyError, TypeError):
+            return self._fail("GitHub sent an answer the app couldn't read.")
+        new, cur = version_tuple(tag), version_tuple(APP_VERSION)
+        if not new or not cur or new <= cur:
+            return self.changed.emit("latest", "You have the latest version.")
+        self.version = tag.lstrip("v")
+        ok = lambda u: u if str(u or "").startswith(UPDATE_DL) else None
+        self.asset_url, self.sums_url = ok(assets.get(UPDATE_ASSET)), ok(assets.get(UPDATE_SUMS))
+        self.changed.emit("available", f"Version {self.version} is ready to install.")
+
+    def download(self):
+        if not (can_self_update() and self.asset_url and self.sums_url):
+            QDesktopServices.openUrl(QUrl(UPDATE_PAGE))
+            return
+        self.changed.emit("progress", "Downloading… 0%")
+        r = self._get(self.sums_url, 15000)
+        r.finished.connect(lambda r=r: self._got_sums(r))
+
+    def _got_sums(self, r):
+        r.deleteLater()
+        if r.error() != QNetworkReply.NoError:
+            return self._fail("The download stopped. Try again.")
+        self.expected = sha256_from_sums(bytes(r.readAll()).decode("utf-8", "replace"), UPDATE_ASSET)
+        if not self.expected:
+            return self._fail("This release has no checksum for the installer, so it wasn't installed.")
+        r = self._get(self.asset_url, 30000)
+        r.downloadProgress.connect(self._progress)
+        r.finished.connect(lambda r=r: self._got_asset(r))
+
+    def _progress(self, got, total):
+        if total > 0:
+            self.changed.emit("progress", f"Downloading… {got * 100 // total}%")
+
+    def _got_asset(self, r):
+        import hashlib
+        r.deleteLater()
+        if r.error() != QNetworkReply.NoError:
+            return self._fail("The download stopped. Try again.")
+        data = bytes(r.readAll())
+        if hashlib.sha256(data).hexdigest() != self.expected:
+            return self._fail("The download didn't match its checksum, so it wasn't installed. Try again.")
+        folder = os.path.join(tempfile.gettempdir(), "CaptionShot-update")
+        try:
+            os.makedirs(folder, exist_ok=True)
+            self.path = os.path.join(folder, f"CaptionShot-Setup-{self.version}.exe")
+            with open(self.path, "wb") as f:
+                f.write(data)
+        except OSError as ex:
+            return self._fail(f"Couldn't save the installer: {ex.strerror or ex}")
+        self.changed.emit("ready", f"Installing {self.version}. {APP_NAME} will open again in a moment.")
+
+    def install(self, quit_app):
+        """Run the verified installer and quit, so it can replace the app's files."""
+        global _MUTEX
+        try:
+            subprocess.Popen([self.path] + UPDATE_ARGS, close_fds=True,
+                             creationflags=getattr(subprocess, "DETACHED_PROCESS", 0))
+        except OSError as ex:
+            return self._fail(f"Couldn't start the installer: {ex.strerror or ex}")
+        if IS_WIN and _MUTEX:            # setup checks this mutex first; free it before we're gone
+            kernel32.CloseHandle(_MUTEX)
+            _MUTEX = None
+        quit_app()
+
+
 def settings_css(t):
     return f"""
 QDialog {{ background: {t['window']}; }}
@@ -4081,6 +4214,10 @@ QCheckBox::indicator:checked {{ image: url({switch_png(True, t)}); }}
 QPushButton {{ background: {t['field']}; color: {t['label']}; border: 1px solid {t['border'].name(QColor.HexArgb)};
               border-radius: 7px; padding: 5px 14px; font: 13px '{CHROME_FONT}'; }}
 QPushButton:hover {{ background: {t['hover']}; }}
+QPushButton:disabled {{ color: {t['label2']}; }}
+QPushButton#primary {{ color: {t['on_accent']}; font: 600 13px '{CHROME_FONT}'; border: 1px solid {t['cobalt'][2]};
+              border-top-color: {QColor(t['cobalt'][0]).lighter(118).name()}; background: {cobalt_qss(t)}; }}
+QPushButton#primary:pressed {{ background: {t['cobalt'][1]}; }}
 QSpinBox {{ background: {t['field']}; color: {t['label']}; border: 1px solid {t['border'].name(QColor.HexArgb)};
            border-radius: 6px; padding: 3px 24px 3px 8px; min-width: 56px; max-width: 84px; font: 13px '{CHROME_FONT}';
            selection-background-color: {t['accent_fill']}; selection-color: #ffffff; }}
@@ -4193,7 +4330,41 @@ class SettingsDialog(QDialog):
         foot = label(f"{MOD.rstrip('+')} + scroll changes the size for one capture.", secondary=True)
         foot.setContentsMargins(28, 8, 4, 0)       # same left edge as the row text (20 + 14 + 14)
         lay.addWidget(foot)
+
+        # Updates
+        lay.addSpacing(8)                          # clear of the footnote above
+        u = section("Updates")
+        self.upd_lbl = QLabel()
+        self.upd_lbl.setWordWrap(True)
+        self.upd_btn = QPushButton()
+        self.upd_btn.clicked.connect(self.update_clicked)
+        row(u, self.upd_lbl, self.upd_btn, first=True)
+        self.updater = Updater(self)
+        self.updater.changed.connect(self._update_state)
+        self._update_state("idle", "")
         self._refresh()
+
+    def _update_state(self, kind, text):
+        self.upd_kind = kind
+        self.upd_lbl.setText(f"Version {APP_VERSION}" + (f"<br><span style='color:{self.t['label2']}'>{text}</span>"
+                                                          if text else ""))
+        caption = {"idle": "Check for updates", "busy": "Checking…", "latest": "Check again",
+                   "available": "Update" if can_self_update() else "Download",
+                   "progress": "Updating…", "ready": "Updating…", "error": "Try again"}[kind]
+        self.upd_btn.setText(caption)
+        self.upd_btn.setEnabled(kind not in ("busy", "progress", "ready"))
+        self.upd_btn.setObjectName("primary" if kind == "available" else "")
+        self.upd_btn.setStyle(self.upd_btn.style())       # re-read the QSS for the new object name
+        if kind == "ready":
+            QTimer.singleShot(1200, lambda: self.updater.install(self.ctl.quit))   # let the text be read
+
+    def update_clicked(self):
+        if self.upd_kind == "available":
+            self.updater.download()
+        elif self.upd_kind == "error" and self.updater.version:
+            self.updater.download()                 # a failed download retries the download
+        else:
+            self.updater.check()
 
     def _refresh(self):
         self.key_lbl.setText(f"Hotkey<br><span style='color:{self.t['label2']}'>"

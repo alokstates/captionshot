@@ -63,6 +63,19 @@ Root: HKCU; Subkey: "Control Panel\Keyboard"; ValueType: dword; ValueName: "Prin
 
 [Run]
 Filename: "{app}\{#AppExe}"; Description: "Start {#AppName} now"; Flags: nowait postinstall skipifsilent
+; Settings > Updates runs this installer with /SILENT /UPDATE after quitting the app: open it again.
+Filename: "{app}\{#AppExe}"; Flags: nowait; Check: IsUpdate
 
 ; Uninstall keeps %APPDATA%\CaptionShot (settings, learned Hindi words) so a reinstall keeps them,
 ; and leaves the Print Screen setting as the user chose it.
+
+[Code]
+function IsUpdate: Boolean;
+var
+  I: Integer;
+begin
+  Result := False;
+  for I := 1 to ParamCount do
+    if CompareText(ParamStr(I), '/UPDATE') = 0 then
+      Result := True;
+end;
