@@ -30,7 +30,7 @@ UI_FONT = "Segoe UI" if IS_WIN else "Helvetica Neue" if IS_MAC else "Sans Serif"
 CHROME_FONT = UI_FONT
 MOD = "⌘" if IS_MAC else "Ctrl+"     # Qt maps Command to Ctrl on macOS
 APP_NAME = "CaptionShot"
-APP_VERSION = "2.2.2"
+APP_VERSION = "2.2.3"
 ACCENT = "#007AFF"            # Apple system blue (light); dark uses #0A84FF via theme()
 SWATCHES = ["#e53935", "#fb8c00", "#fdd835", "#43a047", "#1e88e5", "#ffffff"]
 MIN_W, MAX_W = 1, 20      # tool size range (Ctrl + scroll)
@@ -2332,7 +2332,7 @@ class Overlay(QWidget):
         self.bubble = CaptionBubble(self, self.expand_caption)
         self.caption.textChanged.connect(self.bubble.refresh)
 
-        for w in (self.side, self.caption, self.stamp, self.actions, self.bubble):
+        for w in (self.side, self.caption, self.stamp, self.actions, self.bubble, self.card):
             w.hide()
 
     # ---- caption: open panel or floating bubble
