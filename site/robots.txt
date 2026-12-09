@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://captionshot.alokstates.com/sitemap.xml
