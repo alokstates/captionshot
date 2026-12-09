@@ -30,7 +30,7 @@ UI_FONT = "Segoe UI" if IS_WIN else "Helvetica Neue" if IS_MAC else "Sans Serif"
 CHROME_FONT = UI_FONT
 MOD = "⌘" if IS_MAC else "Ctrl+"     # Qt maps Command to Ctrl on macOS
 APP_NAME = "CaptionShot"
-APP_VERSION = "2.2.1"
+APP_VERSION = "2.2.2"
 ACCENT = "#007AFF"            # Apple system blue (light); dark uses #0A84FF via theme()
 SWATCHES = ["#e53935", "#fb8c00", "#fdd835", "#43a047", "#1e88e5", "#ffffff"]
 MIN_W, MAX_W = 1, 20      # tool size range (Ctrl + scroll)
@@ -2104,8 +2104,11 @@ def tool_cursor(kind, dpr=1.0, color="#1c1c20"):
 BTN = 34
 MIN_SEL = 8
 # The mount: white frame around the shot; the caption is its lower strip when it sits below.
-MOUNT, MOUNT_R = 10, 14       # frame width and corner radius
-MOUNT_FOOT = MOUNT - CARD_IN  # white under the stamp (the editors already sit CARD_IN inside)
+MOUNT = 3                     # frame width (was 10; thinner on request)
+# Largest outer radius that still covers the shot's square corner: the arc's centre (R, R) must be
+# within R of the corner (MOUNT, MOUNT), i.e. sqrt(2) * (R - MOUNT) <= R  ->  R <= MOUNT * 3.41.
+MOUNT_R = int(MOUNT * 2 ** 0.5 / (2 ** 0.5 - 1))
+MOUNT_FOOT = MOUNT - CARD_IN  # mount below the stamp's box (may be < 0: the editors sit CARD_IN inside)
 MOUNT_GAP = 12                # mount to rail / action bar
 
 
