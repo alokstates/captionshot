@@ -160,6 +160,17 @@ def test_full_screen_shot_caption_opens_on_screen():
     assert not ov.caption_open
 
 
+def test_no_stray_caption_card_when_capture_opens():
+    """Pressing the hotkey must show only the shot: the caption's white card stays hidden until a
+    selection places it (it used to show as a small white pill in the top-left corner)."""
+    ov = overlay()
+    ov.sel, ov.state = QRect(), "idle"         # as the hotkey opens it: nothing selected yet
+    ov.show()
+    QApplication.processEvents()
+    assert ov.state == "idle" and ov.card.isHidden(), ov.card.geometry()
+    ov.close()
+
+
 def test_update_version_and_checksum_parsing():
     assert cs.version_tuple("v2.2.0") == (2, 2, 0) and cs.version_tuple("2.10") == (2, 10, 0)
     assert cs.version_tuple("v2.2.0-beta") is None and cs.version_tuple("") is None

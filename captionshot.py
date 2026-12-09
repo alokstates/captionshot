@@ -2332,7 +2332,7 @@ class Overlay(QWidget):
         self.bubble = CaptionBubble(self, self.expand_caption)
         self.caption.textChanged.connect(self.bubble.refresh)
 
-        for w in (self.side, self.caption, self.stamp, self.actions, self.bubble):
+        for w in (self.side, self.caption, self.stamp, self.actions, self.bubble, self.card):
             w.hide()
 
     # ---- caption: open panel or floating bubble
