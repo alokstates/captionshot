@@ -1,0 +1,497 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#202329">
+<title>CaptionShot: a free Snipping Tool alternative with captions | Windows</title>
+<meta name="description" content="CaptionShot is a free, open-source screenshot tool for Windows 10 and 11. Press Print Screen, mark the problem with curved arrows, write a caption under the shot in English or Hindi, and paste it anywhere.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="CaptionShot: screenshots with the explanation built in">
+<meta property="og:description" content="A free, open-source Snipping Tool alternative for Windows. Mark it up, write one line under it, paste it anywhere.">
+<link rel="canonical" href="https://captionshot.alokstates.com/">
+<meta property="og:url" content="https://captionshot.alokstates.com/">
+<meta property="og:site_name" content="CaptionShot">
+<meta property="og:image" content="https://captionshot.alokstates.com/og.png">
+<meta property="og:image:secure_url" content="https://captionshot.alokstates.com/og.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="CaptionShot: a PrtSc key and a screenshot with a caption under it">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://captionshot.alokstates.com/og.png">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="preload" href="fonts/sora-latin-wght.woff2" as="font" type="font/woff2" crossorigin>
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"SoftwareApplication","name":"CaptionShot","operatingSystem":"Windows 10, Windows 11","applicationCategory":"MultimediaApplication","softwareVersion":"2.2.3","license":"https://opensource.org/licenses/MIT","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"downloadUrl":"https://github.com/alokstates/captionshot/releases/latest/download/CaptionShot-Setup-windows-x64.exe","codeRepository":"https://github.com/alokstates/captionshot","description":"A free, open-source screenshot tool for Windows that adds a caption under every screenshot, with curved arrows and Hindi typing."}
+</script>
+<style>
+@font-face{font-family:Sora;src:url(fonts/sora-latin-wght.woff2) format("woff2");font-weight:100 800;font-display:swap}
+@font-face{font-family:Mukta;src:url(fonts/mukta-devanagari-500.woff2) format("woff2");font-weight:400 600;font-display:swap;unicode-range:U+0900-097F,U+1CD0-1CF9,U+200C-200D,U+20A8,U+20B9,U+25CC,U+A830-A839,U+A8E0-A8FF}
+:root{
+  --g:#202329; --g2:#1b1e23; --hi:#2c3038; --lo:#121418;
+  --ink:#eef0f4; --ink2:#aab1be; --ink3:#8a92a1;
+  --red:#ff453a; --red-btn:#d92d24; --cobalt:#1d3ff2; --paper:#ffffff; --cap-ink:#1a1a1a;
+  --r-xl:40px; --r-l:28px; --r-m:18px; --r-s:12px;
+  --raise:-8px -8px 20px var(--hi), 10px 10px 24px var(--lo);
+  --raise-s:-4px -4px 10px var(--hi), 5px 5px 12px var(--lo);
+  --sink:inset -6px -6px 14px var(--hi), inset 7px 7px 16px var(--lo);
+  --wrap:min(1200px, 100% - 40px);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
+body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:50;opacity:.06;mix-blend-mode:soft-light;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
+body{background:var(--g);color:var(--ink);font:400 17px/1.55 Sora,"Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+.hi{font-family:Mukta,Sora,sans-serif}
+a{color:inherit}
+img{display:block;max-width:100%;height:auto}
+:focus-visible{outline:3px solid #7aa2ff;outline-offset:3px;border-radius:8px}
+.skip{position:absolute;left:-999px;top:8px;background:var(--paper);color:#000;padding:8px 14px;border-radius:8px;z-index:9}
+.skip:focus{left:8px}
+.wrap{width:var(--wrap);margin-inline:auto}
+.eyebrow{font-size:14px;color:var(--ink2);letter-spacing:.01em}
+h2{text-wrap:balance;font-weight:600;font-size:clamp(34px,4.6vw,64px);line-height:.98;letter-spacing:-.04em;max-width:16ch}
+.lede{color:var(--ink2);margin-top:16px;max-width:52ch;font-size:clamp(16px,1.3vw,18px)}
+
+/* buttons */
+.btn{display:inline-flex;align-items:center;justify-content:center;text-align:center;gap:10px;min-height:52px;padding:0 24px;border-radius:var(--r-m);font:600 17px/1 Sora,sans-serif;text-decoration:none;border:0;cursor:pointer;transition:transform .12s, box-shadow .12s}
+.btn-red{background:var(--red-btn);color:#fff;box-shadow:var(--raise-s), inset 0 1px 0 rgba(255,255,255,.18)}
+.btn-red:hover{background:#c8271f}
+.btn-soft{background:var(--g);color:var(--ink);box-shadow:var(--raise-s)}
+.btn:active{transform:translateY(1px);box-shadow:var(--sink)}
+.btn svg{width:18px;height:18px;flex:none}
+
+/* nav */
+header{position:relative;z-index:5}
+nav{width:var(--wrap);margin-inline:auto;display:flex;align-items:center;justify-content:space-between;padding:22px 0}
+.brand{display:flex;align-items:center;gap:12px;font-weight:600;font-size:18px;letter-spacing:-.01em;text-decoration:none}
+.brand img{width:36px;height:36px}
+.links{display:flex;gap:4px;list-style:none}
+.links a{display:block;padding:10px 16px;border-radius:999px;text-decoration:none;color:var(--ink2);font-size:15px}
+.links a:hover{color:var(--ink);box-shadow:var(--raise-s)}
+nav .btn{min-height:44px;font-size:15px;padding:0 18px}
+
+/* hero */
+.hero{width:var(--wrap);margin:clamp(12px,3vw,40px) auto 0;display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:clamp(24px,4vw,64px);align-items:center;position:relative}
+h1{position:relative;z-index:2;text-wrap:balance;font-weight:600;font-size:clamp(46px,7.8vw,116px);line-height:.92;letter-spacing:-.048em}
+h1 .lit{color:var(--red)}
+.hero .lede{font-size:clamp(16px,1.4vw,19px)}
+.cta{display:flex;flex-wrap:wrap;gap:14px;margin-top:30px;align-items:center}
+.meta{margin-top:18px;font-size:14px;color:var(--ink3)}
+.meta b{color:var(--ink2);font-weight:500}
+.keybox{position:relative;z-index:1;justify-self:center;width:min(440px,100%);aspect-ratio:1}
+@media (min-width:1100px) and (max-height:860px){h1{font-size:clamp(46px,6.6vw,96px)}.keybox{width:min(500px,42vw)!important}}
+@media (min-width:1100px){.keybox{width:min(600px,48vw);justify-self:end;margin-left:-300px}.keybox .shot{left:auto;right:0;bottom:-11%;width:min(470px,80%)}.hero > div:first-child{position:relative;z-index:2}}
+.well{position:absolute;inset:0;z-index:0;border-radius:24%;box-shadow:var(--sink);display:grid;place-items:center;background:var(--g)}
+.key{width:80%;aspect-ratio:1;border-radius:22%;display:grid;place-items:center;align-content:center;padding-bottom:6%;gap:8px;text-align:center;
+  background:radial-gradient(50% 42% at 50% 30%,rgba(255,69,58,.18),transparent 72%),radial-gradient(70% 40% at 40% 100%,rgba(255,69,58,.07),transparent 70%),linear-gradient(150deg,#2f333c,#1c1f25);box-shadow:-14px -14px 30px #343944,18px 18px 36px #0d0e11,inset 0 1px 0 rgba(255,255,255,.07);
+  animation:keypress 6s cubic-bezier(.3,.7,.2,1) infinite}
+.key b{font-weight:600;font-size:clamp(44px,6vw,86px);line-height:1;letter-spacing:-.045em}
+.key i{font-style:normal;font-size:14px;color:var(--ink2)}
+.lamp{width:20px;height:20px;border-radius:50%;margin:0 auto 4px;background:radial-gradient(circle at 35% 35%,#ffb3ad,var(--red) 55%,#a3150e);animation:lamp 6s infinite}
+@keyframes keypress{0%,76%{transform:none}80%{transform:translateY(5px) scale(.97);box-shadow:-4px -4px 10px #343944,5px 5px 12px #0d0e11,inset 0 1px 0 rgba(255,255,255,.04)}86%,100%{transform:none}}
+@keyframes lamp{0%,40%,80%,100%{box-shadow:0 0 0 4px rgba(255,69,58,.18),0 0 26px 6px rgba(255,69,58,.55)}55%,76%{box-shadow:0 0 0 3px rgba(255,69,58,.12)}}
+/* the captioned shot slides out of the key and crosses the well's edge */
+.shot{position:absolute;left:-30%;bottom:-12%;width:96%;background:var(--paper);border-radius:10px;overflow:hidden;box-shadow:0 34px 60px -24px #000;z-index:3;
+  animation:shot 6s cubic-bezier(.2,.8,.2,1) infinite}
+.shotimg{position:relative}
+.shotimg svg{position:absolute;inset:0;width:100%;height:100%}
+.shotimg svg *{fill:none;stroke:var(--red);stroke-width:6;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:1 1;stroke-dashoffset:0;animation:draw2 6s ease-in-out infinite}
+@keyframes draw2{0%,84%{stroke-dashoffset:0}85%,92%{stroke-dashoffset:1}99%,100%{stroke-dashoffset:0}}
+.shot .cap{padding:10px 14px 11px;color:var(--cap-ink)}
+.shot .cap p{font:500 clamp(15px,1.4vw,19px)/1.3 Mukta,Sora,sans-serif}
+.shot .cap small{display:block;color:#5f5e5a;font-size:12px;margin-top:2px}
+@keyframes shot{0%,70%{opacity:1;transform:none}76%{opacity:0;transform:translateY(10px)}82%{opacity:0;transform:translate(14%,-22%) scale(.86)}92%,100%{opacity:1;transform:none}}
+
+/* section 2: live tray */
+.s{padding:clamp(88px,11vw,150px) 0 0}
+.tray{margin-top:44px;border-radius:var(--r-xl);padding:clamp(10px,1.6vw,22px);border:1px solid rgba(255,255,255,.08);background:var(--g2)}
+.screen{position:relative;border-radius:var(--r-l);overflow:hidden;box-shadow:var(--sink);background:#12141a}
+.screen img{width:100%;aspect-ratio:16/9;object-fit:cover}
+.screen svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.screen svg path{fill:none;stroke:var(--red);stroke-width:.55;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:1 1;stroke-dashoffset:1;animation:draw 7s ease-in-out infinite}
+.screen svg ellipse{fill:none;stroke:var(--red);stroke-width:.4;stroke-dasharray:1 1;stroke-dashoffset:1;animation:draw 7s ease-in-out infinite;animation-delay:.9s}
+@keyframes draw{0%,12%{stroke-dashoffset:1}30%,100%{stroke-dashoffset:0}}
+.steps{list-style:none;display:grid;grid-template-columns:repeat(5,1fr);gap:16px;margin-top:28px;counter-reset:s}
+.steps li{border-radius:var(--r-m);padding:18px 18px 16px;box-shadow:var(--raise-s);animation:step 7s infinite;counter-increment:s}
+.steps li::before{content:counter(s);display:block;font-size:14px;color:var(--ink3)}
+.steps b{display:block;font-weight:600;font-size:20px;letter-spacing:-.02em}
+.steps span{display:block;color:var(--ink2);font-size:14px;margin-top:2px}
+.steps li:nth-child(2){animation-delay:.9s}.steps li:nth-child(3){animation-delay:1.8s}.steps li:nth-child(4){animation-delay:2.7s}.steps li:nth-child(5){animation-delay:3.6s}
+@keyframes step{0%,6%{box-shadow:var(--raise-s)}9%,16%{box-shadow:var(--sink)}20%,100%{box-shadow:var(--raise-s)}}
+
+/* section 3: photo band */
+.band{position:relative;margin-top:clamp(88px,11vw,150px);min-height:min(78vh,720px);display:grid;align-items:center;overflow:hidden}
+.band img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:30% 50%}
+.band::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(18,20,24,0) 30%,rgba(18,20,24,.72) 62%,rgba(18,20,24,.9))}
+.band .wrap{position:relative;z-index:1;display:flex;justify-content:flex-end}
+.band .txt{max-width:440px}
+
+/* section 4: comparison */
+.vs{margin-top:44px;border-radius:var(--r-xl);border:1px solid rgba(255,255,255,.08);padding:clamp(18px,3vw,40px)}
+table{width:100%;border-collapse:separate;border-spacing:0;min-width:560px}
+th,td{text-align:left;padding:16px 12px;border-bottom:1px solid rgba(255,255,255,.07);vertical-align:middle}
+thead th{font-size:14px;color:var(--ink2);font-weight:500;border-bottom:1px solid rgba(255,255,255,.12)}
+thead th:nth-child(2){color:var(--ink);font-weight:600}
+tbody th{font-weight:500;font-size:17px}
+tbody th small{display:block;color:var(--ink3);font-weight:400;font-size:14px}
+td{width:22%;font-size:16px;color:var(--ink2)}
+td.y{color:var(--ink)}
+td.y{white-space:nowrap}
+td.y .mk{display:inline-grid;width:26px;height:26px;border-radius:8px;vertical-align:middle;margin:-4px 10px 0 0}
+td svg{width:20px;height:20px;vertical-align:-4px;margin-right:6px}
+.mark-y{color:var(--red)} .mark-n{color:var(--ink3)}
+tbody tr:last-child th,tbody tr:last-child td{border-bottom:0}
+.fair{display:grid;grid-template-columns:1.1fr 1fr;gap:28px;margin-top:28px;align-items:start}
+.fair .card{border-radius:var(--r-l);padding:26px;border:1px solid rgba(255,255,255,.08)}
+.fair h3{font-size:22px;letter-spacing:-.02em;font-weight:600}
+.fair ul{margin-top:10px;padding-left:18px;color:var(--ink2)}
+.fair li{margin-top:6px}
+.src{font-size:14px;color:var(--ink3);margin-top:14px}
+.src a{color:var(--ink2)}
+
+/* section 5: people, shown as captioned shots */
+.people{display:grid;grid-template-columns:1fr 1fr;gap:clamp(20px,3vw,44px);margin-top:44px;align-items:start}
+.mount{background:var(--paper);border-radius:14px;padding:5px;box-shadow:0 40px 70px -34px #000}
+.people .mount:nth-child(2){margin-top:clamp(40px,7vw,110px)}
+.mount img{border-radius:10px 10px 0 0;aspect-ratio:3/2;object-fit:cover;width:100%;filter:brightness(1.45) contrast(1.06)}
+.mount .cap{padding:14px 16px 12px;color:var(--cap-ink)}
+.mount .cap p{font:500 clamp(16px,1.6vw,20px)/1.3 Mukta,Sora,sans-serif}
+.mount .cap small{display:block;color:#5f5e5a;font-size:14px;margin-top:3px}
+.who{margin-top:16px}
+.who b{display:block;font-weight:600;font-size:20px;letter-spacing:-.01em}
+.who span{color:var(--ink2);font-size:15px}
+
+/* section 6: roadmap as a keyboard: pressed and lit = shipped, raised and dark = next */
+.legend{display:flex;gap:26px;flex-wrap:wrap;margin-top:24px;color:var(--ink2);font-size:14px}
+.legend span{display:inline-flex;align-items:center;gap:12px}
+.mk{width:30px;height:30px;border-radius:9px;display:grid;place-items:center;box-shadow:var(--raise-s)}
+.mk em{width:7px;height:7px;border-radius:50%;background:#3a3f49}
+.mk.done{box-shadow:var(--sink)} .mk.done em{background:var(--red);box-shadow:0 0 10px 2px rgba(255,69,58,.6)}
+.row-label{margin-top:34px;font-size:14px;font-weight:500;color:var(--ink2)}
+.keys{list-style:none;display:grid;gap:18px;margin-top:14px}
+.keys.shipped{grid-template-columns:repeat(4,minmax(0,1fr))}
+.keys.next{grid-template-columns:repeat(5,minmax(0,1fr))}
+.keys li{position:relative;aspect-ratio:1.15;border-radius:22%;padding:18px;display:flex;flex-direction:column;justify-content:flex-end;gap:6px;
+  background:linear-gradient(150deg,#2b2f37,#1e2127);box-shadow:-8px -8px 18px #2e323a,10px 10px 22px #111316,inset 0 1px 0 rgba(255,255,255,.05)}
+.keys b{overflow-wrap:anywhere;hyphens:auto;font-weight:600;font-size:clamp(20px,2vw,28px);letter-spacing:-.035em;line-height:1}
+.keys small{font-size:14px;line-height:1.35;color:var(--ink2)}
+.lmp{position:absolute;top:18px;left:18px;width:9px;height:9px;border-radius:50%;background:#3a3f49}
+.keys li.done{background:var(--g);box-shadow:var(--sink)}
+.keys li.done .lmp{background:var(--red);box-shadow:0 0 12px 3px rgba(255,69,58,.55)}
+.keys li.done b{color:var(--ink)}
+.keys li.now{background:linear-gradient(150deg,#262a31,#1f2228);box-shadow:-4px -4px 10px #2b2f37,5px 5px 12px #141619,inset 2px 2px 6px #17191d}
+.keys li.now .lmp{background:transparent;box-shadow:0 0 0 2px var(--red);opacity:.9}
+.keys li.now .lmp::after{content:"";position:absolute;inset:2px;border-radius:50%;background:var(--red);opacity:.45;animation:pulse 2.4s ease-in-out infinite}
+.tag{position:absolute;top:13px;left:36px;font-style:normal;font-size:13px;color:var(--red)}
+@keyframes pulse{0%,100%{opacity:.45}50%{opacity:1}}
+.vote{margin-top:30px;display:flex;gap:14px;flex-wrap:wrap;align-items:center}
+.vote p{color:var(--ink2);font-size:15px}
+
+/* section 7: install */
+.dlhead{display:flex;align-items:center;justify-content:space-between;gap:32px}
+.endkey{flex:0 0 auto;width:clamp(150px,20vw,260px);aspect-ratio:1;border-radius:24%;box-shadow:var(--sink);display:grid;place-items:center}
+.endkey .key{animation:none;width:80%;padding-top:16%;transform:translateY(3px);box-shadow:-6px -6px 16px #30343d,8px 8px 18px #0f1013,inset 0 1px 0 rgba(255,255,255,.07)}
+.endkey .key b{font-size:clamp(28px,3.4vw,46px)}
+.endkey .lamp{width:14px;height:14px;animation:none;opacity:1;box-shadow:0 0 18px 5px rgba(255,69,58,.55)}
+.install{margin-top:44px;border-radius:var(--r-xl);border:1px solid rgba(255,255,255,.08);padding:clamp(22px,4vw,52px);display:grid;grid-template-columns:1fr 1fr;gap:clamp(24px,4vw,56px);align-items:start}
+.install h3{font-size:22px;font-weight:600;letter-spacing:-.02em}
+.install p{color:var(--ink2);margin-top:8px;font-size:15px}
+.cmd{margin-top:14px;border-radius:var(--r-m);box-shadow:var(--sink);padding:14px 14px 14px 18px;display:flex;gap:12px;align-items:center}
+.cmd code{flex:1;min-width:0;font:500 14px/1.5 "Cascadia Mono",Consolas,ui-monospace,monospace;color:var(--ink);overflow-wrap:anywhere}
+.cmd .btn{min-height:40px;padding:0 14px;font-size:14px}
+.facts{list-style:none;margin-top:18px;display:grid;gap:8px;font-size:15px;color:var(--ink2)}
+.facts b{color:var(--ink);font-weight:500}
+.note{margin-top:18px;font-size:14px;color:var(--ink3)}
+footer{margin-top:clamp(88px,10vw,140px);border-top:1px solid rgba(255,255,255,.07)}
+footer .wrap{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap;padding:28px 0 40px;color:var(--ink3);font-size:14px}
+footer ul{list-style:none;display:flex;gap:18px;flex-wrap:wrap}
+footer a{color:var(--ink2);text-decoration:none}
+footer a:hover{color:var(--ink)}
+
+/* phone */
+@media (max-width:900px){
+  .links{display:none}
+  .hero{grid-template-columns:minmax(0,1fr);gap:0}
+  .hero > div:first-child{display:contents}
+  .hero h1{order:1}
+  .keybox{order:2;width:min(200px,52%);justify-self:end;margin:-18px 4px 0 0}
+  .hero .lede{order:3;margin-top:96px}
+  .hero .cta{order:4;margin-top:18px}
+  .hero .meta{order:5}
+  .hero .btn-soft{display:none}
+  .key i{display:none}
+  .shot{left:auto;right:0;bottom:-40%;width:min(350px,88vw)}
+  .steps{scroll-padding-inline:20px}
+  .steps{grid-template-columns:repeat(5,minmax(150px,1fr));overflow-x:auto;scroll-snap-type:x mandatory;padding:6px 20px 22px;margin-inline:-20px}
+  .steps li{scroll-snap-align:start}
+  .band{min-height:640px;align-items:end}
+  .band img{object-position:22% 50%}
+  .band::after{background:linear-gradient(180deg,rgba(18,20,24,0) 25%,rgba(18,20,24,.85) 62%,rgba(18,20,24,.96))}
+  .band .wrap{padding-bottom:48px}
+  .fair,.install{grid-template-columns:1fr}
+  .people{grid-template-columns:1fr}
+  .people .mount:nth-child(2){margin-top:12px}
+  .keys.shipped{grid-template-columns:repeat(2,1fr)}
+  .keys.next{grid-template-columns:repeat(3,1fr)}
+}
+@media (max-width:600px){
+  .vs{padding:6px 18px}
+  table{min-width:0}
+  table caption,thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+  tbody tr{display:grid;grid-template-columns:1fr 1fr;column-gap:12px;padding:16px 0;border-bottom:1px solid rgba(255,255,255,.07)}
+  tbody tr:last-child{border-bottom:0}
+  tbody th{grid-column:1/-1;padding:0 0 8px;border:0}
+  td{width:auto;padding:0;border:0;font-size:15px}
+  td::before{content:attr(data-l);display:block;font-size:13px;color:var(--ink3);margin-bottom:2px}
+  tbody tr{align-items:start}
+  td{display:flex;flex-wrap:wrap;align-items:center;align-content:flex-start;column-gap:8px;min-height:52px}
+  td::before{flex-basis:100%}
+  td svg{margin:0}
+  td.y .mk{margin:0}
+}
+@media (max-width:560px){
+  .btn{font-size:16px;padding:0 14px;gap:8px}
+  .cta .btn{width:100%;justify-content:center}
+  .cmd{flex-direction:column;align-items:stretch}
+  .cmd code{min-width:0}
+  .install{padding:22px 16px}
+  .install .cta .btn{font-size:15px;padding:0 10px}
+  .keys.shipped,.keys.next{display:grid;grid-auto-flow:column;grid-template-columns:none;grid-auto-columns:44%;overflow-x:auto;scroll-snap-type:x mandatory;padding:8px 20px 24px;margin-inline:-20px;scroll-padding-inline:20px}
+  .keys li{scroll-snap-align:start}
+  .dlhead{flex-direction:column;align-items:flex-start}
+  .endkey{width:200px;align-self:flex-start;margin:4px 0 -68px;position:relative;z-index:2;background:var(--g);outline:6px solid var(--g)}
+  .keys li{aspect-ratio:auto;min-height:128px;padding:16px}
+  .keys small{font-size:13px}
+  .cta .btn{flex:1 1 100%;justify-content:center}
+  nav .btn{display:none}
+}
+.keybox *,.tray *,.steps li{animation-play-state:var(--play,running)}
+@media (prefers-reduced-motion:reduce){
+  .shotimg svg *{stroke-dashoffset:0}
+  *,*::before,*::after{animation:none!important;transition:none!important}
+  html{scroll-behavior:auto}
+  .screen svg path,.screen svg ellipse{stroke-dashoffset:0}
+}
+@media (forced-colors:active){.key,.keys li,.mk,.endkey .key{border:2px solid CanvasText}.lamp,.lmp,.mk em{forced-color-adjust:none}.shot{border:2px solid CanvasText}
+  .btn,.tray,.vs,.keys li,.steps li,.install,.fair .card,.cmd,.well{border:1px solid CanvasText}
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header>
+  <nav aria-label="Main">
+    <a class="brand" href="#top"><img src="favicon.svg" alt="" width="36" height="36">CaptionShot</a>
+    <ul class="links">
+      <li><a href="#how">How it works</a></li>
+      <li><a href="#vs">Vs Snipping Tool</a></li>
+      <li><a href="#roadmap">Roadmap</a></li>
+      <li><a href="https://github.com/alokstates/captionshot">GitHub</a></li>
+    </ul>
+    <a class="btn btn-red" href="https://github.com/alokstates/captionshot/releases/latest/download/CaptionShot-Setup-windows-x64.exe">Download</a>
+  </nav>
+</header>
+
+<main id="main">
+<section class="hero" id="top" aria-labelledby="h1">
+  <div>
+    <h1 id="h1">Screenshots with the explanation <span class="lit">built in.</span></h1>
+    <p class="lede">Snipping Tool, but you write what's wrong under the shot, in English or <span class="hi" lang="hi">हिंदी</span>.</p>
+    <div class="cta">
+      <a class="btn btn-red" href="https://github.com/alokstates/captionshot/releases/latest/download/CaptionShot-Setup-windows-x64.exe">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19.5h14"/></svg>
+        Download for Windows</a>
+      <a class="btn btn-soft" href="#vs">Compare with Snipping Tool</a>
+    </div>
+    <p class="meta"><b>Free and open source</b> · Windows 10 and 11 · 29 MB · version 2.2.3 · <a href="#vs">vs Snipping Tool</a></p>
+  </div>
+  <div class="keybox" aria-hidden="true">
+    <div class="well"><div class="key"><span class="lamp"></span><b>PrtSc</b><i>one key to start</i></div></div>
+    <figure class="shot">
+      <div class="shotimg"><img src="assets/shot-row.webp" alt="" width="750" height="103">
+        <svg viewBox="0 0 750 103" aria-hidden="true"><ellipse pathLength="1" cx="498" cy="71" rx="36" ry="27"/><path pathLength="1" d="M712 6 C 716 40, 640 52, 540 56 M540 56 l16 -9 M540 56 l16 7"/></svg></div>
+      <figcaption class="cap"><p lang="hi">price card का text कट रहा है, padding बढ़ाओ</p><small>Chrome · localhost:5173 · 9 Dec 2026, 10:42</small></figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="s" id="how" aria-labelledby="h-how">
+  <div class="wrap">
+    <p class="eyebrow">How it works</p>
+    <h2 id="h-how">From Print Screen to pasted in five moves.</h2>
+    <div class="tray">
+      <div class="screen">
+        <img src="assets/app-overlay.webp" alt="The CaptionShot capture screen over a bakery website in development: a box selects the price cards, a toolbar runs down the right, and a white caption under the selection reads: the price row breaks, fresh daily overflows its card." width="1600" height="900" loading="lazy">
+        <svg viewBox="0 0 100 56.25" aria-hidden="true" preserveAspectRatio="none">
+          <path pathLength="1" d="M66 22 C 67 29, 63 34, 58.2 36 M58.2 36 l2.4 -1.9 M58.2 36 l2.6 1.0"/>
+          <ellipse pathLength="1" cx="55.4" cy="36.6" rx="2.4" ry="1.7"/>
+        </svg>
+      </div>
+    </div>
+    <ol class="steps">
+      <li><b>Press</b><span>Print Screen, or your own hotkey</span></li>
+      <li><b>Drag</b><span>a box round what matters</span></li>
+      <li><b>Mark</b><span>arrows that curve as you drag</span></li>
+      <li><b>Write</b><span>one line under the shot</span></li>
+      <li><b>Copy</b><span>and paste it into any chat</span></li>
+    </ol>
+  </div>
+</section>
+
+<section class="band" aria-labelledby="h-key">
+  <img src="assets/key.webp" alt="" width="1536" height="1024" loading="lazy">
+  <div class="wrap"><div class="txt">
+    <p class="eyebrow">No new shortcut to learn</p>
+    <h2 id="h-key">Keeps the key you already press.</h2>
+    <p class="lede">CaptionShot takes over the Print Screen key when you install it. Want Snipping Tool back on that key? Turn on one switch in Windows Settings and it's yours again. Nothing else changes.</p>
+  </div></div>
+</section>
+
+<section class="s" id="vs" aria-labelledby="h-vs">
+  <div class="wrap">
+    <p class="eyebrow">CaptionShot vs Snipping Tool</p>
+    <h2 id="h-vs">What CaptionShot adds that Snipping Tool doesn’t.</h2>
+    <div class="vs">
+      <table>
+        <caption style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">CaptionShot and Snipping Tool, feature by feature</caption>
+        <thead><tr><th scope="col">Feature</th><th scope="col">CaptionShot</th><th scope="col">Snipping Tool</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">A caption bar under the screenshot<small>Your note travels inside the image</small></th><td class="y" data-l="CaptionShot"><i class="mk done" aria-hidden="true"><em></em></i>Yes</td><td data-l="Snipping Tool"><svg class="mark-n" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M7 12h10"/></svg>Not offered</td></tr>
+          <tr><th scope="row">Date and window-title stamp<small>Proof of where and when</small></th><td class="y" data-l="CaptionShot"><i class="mk done" aria-hidden="true"><em></em></i>Yes</td><td data-l="Snipping Tool"><svg class="mark-n" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M7 12h10"/></svg>Not offered</td></tr>
+          <tr><th scope="row">Arrows that curve along your drag</th><td class="y" data-l="CaptionShot"><i class="mk done" aria-hidden="true"><em></em></i>Yes</td><td data-l="Snipping Tool">Straight arrows</td></tr>
+          <tr><th scope="row">Type text right on the shot</th><td class="y" data-l="CaptionShot"><i class="mk done" aria-hidden="true"><em></em></i>Yes</td><td data-l="Snipping Tool">Opens Paint for text</td></tr>
+          <tr><th scope="row">Hindi typing from Hinglish<small>Type “neeche karo”, get नीचे करो</small></th><td class="y" data-l="CaptionShot"><i class="mk done" aria-hidden="true"><em></em></i>Yes, optional</td><td data-l="Snipping Tool"><svg class="mark-n" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M7 12h10"/></svg>Not offered</td></tr>
+          <tr><th scope="row">Several shots combined into one image</th><td class="y" data-l="CaptionShot"><i class="mk done" aria-hidden="true"><em></em></i>Yes, Bulk mode</td><td data-l="Snipping Tool"><svg class="mark-n" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M7 12h10"/></svg>Not offered</td></tr>
+          <tr><th scope="row">Choose your own capture hotkey</th><td class="y" data-l="CaptionShot"><i class="mk done" aria-hidden="true"><em></em></i>Yes</td><td data-l="Snipping Tool">Fixed shortcuts</td></tr>
+          <tr><th scope="row">Open source<small>Read every line on GitHub</small></th><td class="y" data-l="CaptionShot"><i class="mk done" aria-hidden="true"><em></em></i>Yes, MIT</td><td data-l="Snipping Tool"><svg class="mark-n" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M7 12h10"/></svg>No</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="fair">
+      <div class="card">
+        <h3>Where Snipping Tool is still better</h3>
+        <ul>
+          <li>Copying text out of a screenshot (Text actions)</li>
+          <li>Screen recording and GIF export</li>
+          <li>A 1 to 5 second capture delay</li>
+        </ul>
+        <p class="src">Copying text is on our roadmap. For recording, keep Snipping Tool: both can live on one PC.</p>
+      </div>
+      <p class="src">Snipping Tool features checked on 9 Dec 2026 against Microsoft's <a href="https://support.microsoft.com/en-us/windows/use-snipping-tool-to-capture-screenshots-00246869-1843-655f-f220-97299b865f6b">support article</a> and the <a href="https://blogs.windows.com/windows-insider/?s=snipping+tool">Windows Insider blog</a>. “Not offered” means Microsoft doesn't document it. Spot something out of date? <a href="https://github.com/alokstates/captionshot/issues">Tell us</a>.</p>
+    </div>
+  </div>
+</section>
+
+<section class="s" id="who" aria-labelledby="h-who">
+  <div class="wrap">
+    <p class="eyebrow">Who it's for</p>
+    <h2 id="h-who">For anyone who has to explain a screen to someone else.</h2>
+    <div class="people">
+      <figure>
+        <div class="mount">
+          <img src="assets/dev.webp" alt="A developer in headphones working at a large monitor in a dark room." width="1400" height="933" loading="lazy">
+          <figcaption class="cap"><p>Price card overflows at 390 px, fix before Friday's release</p><small>Chrome · localhost:5173 · 9 Dec 2026, 22:14</small></figcaption>
+        </div>
+        <p class="who"><b>Developers and designers</b><span>Point at the bug, say the fix, paste it in the ticket.</span></p>
+      </figure>
+      <figure>
+        <div class="mount">
+          <img src="assets/teacher.webp" alt="A teacher preparing a lesson at her laptop in the evening." width="1400" height="933" loading="lazy">
+          <figcaption class="cap"><p lang="hi">कल की class में पहले यह diagram, फिर exercise 4</p><small>PowerPoint · Class 7 Science · 9 Dec 2026, 21:30</small></figcaption>
+        </div>
+        <p class="who"><b>Teachers and students</b><span>Notes in Hindi or English, right on the slide.</span></p>
+      </figure>
+    </div>
+  </div>
+</section>
+
+<section class="s" id="roadmap" aria-labelledby="h-road">
+  <div class="wrap">
+    <p class="eyebrow">Built in public</p>
+    <h2 id="h-road">What shipped, and what we're building next.</h2>
+    <p class="lede">Every change is a public commit on GitHub. Tell us what to build first.</p>
+    <div class="legend"><span><i class="mk done" aria-hidden="true"><em></em></i>Pressed and lit: shipped</span><span><i class="mk" aria-hidden="true"><em></em></i>Raised: next up</span></div>
+    <h3 class="row-label">Shipped</h3>
+    <ul class="keys shipped">
+      <li class="done"><span class="lmp" aria-hidden="true"></span><b>2.2.3</b><small>No stray white mark when you press the key</small></li>
+      <li class="done"><span class="lmp" aria-hidden="true"></span><b>2.2.2</b><small>A thinner frame round the shot</small></li>
+      <li class="done"><span class="lmp" aria-hidden="true"></span><b>2.2.1</b><small>Captions fit on full-screen shots</small></li>
+      <li class="done"><span class="lmp" aria-hidden="true"></span><b>2.2.0</b><small>Update from Settings in one click</small></li>
+    </ul>
+    <h3 class="row-label">Next</h3>
+    <ul class="keys next">
+      <li class="now"><span class="lmp" aria-hidden="true"></span><em class="tag">In progress</em><b>Chrome</b><small>CaptionShot for Chrome</small></li>
+      <li><span class="lmp" aria-hidden="true"></span><b>Auto‑update</b><small>Checks once a day by itself</small></li>
+      <li><span class="lmp" aria-hidden="true"></span><b>Signed</b><small>No more “Windows protected your PC”</small></li>
+      <li><span class="lmp" aria-hidden="true"></span><b>Blur</b><small>Hide names and passwords</small></li>
+      <li><span class="lmp" aria-hidden="true"></span><b>Copy text</b><small>Read text out of a shot, on your PC</small></li>
+      <li><span class="lmp" aria-hidden="true"></span><b>Scroll</b><small>Capture a whole long page</small></li>
+      <li><span class="lmp" aria-hidden="true"></span><b>Languages</b><small>Marathi, Bengali and Tamil captions</small></li>
+      <li><span class="lmp" aria-hidden="true"></span><b>winget</b><small>Install with one winget command</small></li>
+      <li><span class="lmp" aria-hidden="true"></span><b>Mac</b><small>Later: a version for macOS</small></li>
+    </ul>
+    <div class="vote">
+      <a class="btn btn-soft" href="https://github.com/alokstates/captionshot/issues">Suggest or vote on GitHub</a>
+      <p>Star the repo to follow along.</p>
+    </div>
+  </div>
+</section>
+
+<section class="s" id="download" aria-labelledby="h-dl">
+  <div class="wrap">
+    <div class="dlhead">
+      <div><p class="eyebrow">Download</p>
+      <h2 id="h-dl">Free for Windows 10 and 11.</h2></div>
+      <div class="endkey" aria-hidden="true"><div class="key"><span class="lamp"></span><b>PrtSc</b></div></div>
+    </div>
+    <div class="install">
+      <div>
+        <h3>The installer</h3>
+        <p>Download, double-click, done. It installs for you alone, so it needs no admin rights.</p>
+        <div class="cta"><a class="btn btn-red" href="https://github.com/alokstates/captionshot/releases/latest/download/CaptionShot-Setup-windows-x64.exe"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19.5h14"/></svg>Download for Windows</a></div>
+        <ul class="facts">
+          <li><b>Hotkey:</b> Print Screen, or any key you choose</li>
+          <li><b>Updates:</b> Settings › Check for updates</li>
+          <li><b>Privacy:</b> no account, no analytics, nothing uploaded</li>
+        </ul>
+      </div>
+      <div>
+        <h3>Or one line in PowerShell</h3>
+        <p>Paste it in a terminal. Run it again any time to update.</p>
+        <div class="cmd"><code id="cmd">irm https://raw.githubusercontent.com/alokstates/captionshot/main/install.ps1 | iex</code><button class="btn btn-soft" type="button" data-copy="cmd">Copy</button></div>
+        <p class="note">The installer isn't code-signed yet (that's on the roadmap), so Windows may say “Windows protected your PC”. Choose More info, then Run anyway. Hindi typing sends each word to Google Input Tools for suggestions, and only while you have it switched on.</p>
+      </div>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>© 2026 alokstates · CaptionShot is open source under the MIT licence</span>
+    <ul>
+      <li><a href="https://github.com/alokstates/captionshot">GitHub</a></li>
+      <li><a href="https://github.com/alokstates/captionshot/blob/main/PRIVACY.md">Privacy</a></li>
+      <li><a href="https://github.com/alokstates/captionshot/blob/main/TERMS.md">Terms</a></li>
+      <li><a href="https://github.com/alokstates/captionshot/releases">Releases</a></li>
+      <li><a href="https://github.com/alokstates/captionshot#code-signing-policy">Code signing policy</a></li>
+    </ul>
+  </div>
+</footer>
+<script>
+document.querySelectorAll('[data-copy]').forEach(b => b.addEventListener('click', async () => {
+  const t = document.getElementById(b.dataset.copy).textContent;
+  try { await navigator.clipboard.writeText(t); b.textContent = 'Copied'; }
+  catch { b.textContent = 'Select and copy'; }
+  setTimeout(() => b.textContent = 'Copy', 1800);
+}));
+// pause the hero and tray loops when they are off screen or the tab is hidden
+const loops = document.querySelectorAll('.keybox, .tray, .steps');
+const io = new IntersectionObserver(es => es.forEach(e => e.target.style.setProperty('--play', e.isIntersecting ? 'running' : 'paused')));
+loops.forEach(el => io.observe(el));
+</script>
+</body>
+</html>
