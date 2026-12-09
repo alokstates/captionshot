@@ -2104,8 +2104,11 @@ def tool_cursor(kind, dpr=1.0, color="#1c1c20"):
 BTN = 34
 MIN_SEL = 8
 # The mount: white frame around the shot; the caption is its lower strip when it sits below.
-MOUNT, MOUNT_R = 10, 14       # frame width and corner radius
-MOUNT_FOOT = MOUNT - CARD_IN  # white under the stamp (the editors already sit CARD_IN inside)
+MOUNT = 3                     # frame width (was 10; thinner on request)
+# Largest outer radius that still covers the shot's square corner: the arc's centre (R, R) must be
+# within R of the corner (MOUNT, MOUNT), i.e. sqrt(2) * (R - MOUNT) <= R  ->  R <= MOUNT * 3.41.
+MOUNT_R = int(MOUNT * 2 ** 0.5 / (2 ** 0.5 - 1))
+MOUNT_FOOT = MOUNT - CARD_IN  # mount below the stamp's box (may be < 0: the editors sit CARD_IN inside)
 MOUNT_GAP = 12                # mount to rail / action bar
 
 
