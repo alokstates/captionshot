@@ -2323,6 +2323,7 @@ class Overlay(QWidget):
         alay.addWidget(elevate(copy, self.t))  # primary action on the trailing edge (HIG), lifted
 
         self.caption_open = True
+        self.caption_asked = False   # user opened it from the chat button (may then cover the shot)
         self.card = CaptionCard(self)
         self.card.stackUnder(self.caption)
         self.bubble = CaptionBubble(self, self.expand_caption)
@@ -2336,14 +2337,14 @@ class Overlay(QWidget):
         """Focus moved to the screenshot: fold the caption into the round chat button."""
         if self.state != "ready" or not self.caption_open:
             return
-        self.caption_open = False
+        self.caption_open = self.caption_asked = False
         self.hindi.popup.hide()
         self.layout_widgets()
 
     def expand_caption(self):
         if self.state != "ready":
             return
-        self.caption_open = True
+        self.caption_open = self.caption_asked = True
         self.layout_widgets()
         self.caption.setFocus()
         self.caption.moveCursor(QTextCursor.End)
@@ -2474,7 +2475,8 @@ class Overlay(QWidget):
         Wide shots: below, then above, then beside. Tall shots: beside first (left/right of the shot).
         The caption keeps a minimum height and scrolls when the note is long, so it never grows into
         the shot. Only when the shot fills the whole screen is there no outside spot: then the caption
-        starts folded into the round chat button."""
+        starts folded into the round chat button, and opening it from there puts the caption card over
+        the lower part of the shot (it is never part of the image; compose() draws it below)."""
         if self.state != "ready":
             return
         s, R, m = self.sel, self.rect(), 8
@@ -2554,6 +2556,20 @@ class Overlay(QWidget):
             if pl:
                 chosen = (name,) + pl
                 break
+        if chosen is None and self.caption_open and self.caption_asked:   # no outside spot, asked for:
+            g = 24                                     # a card over the lower half of the shot
+            w = max(min(720, s.width() - 2 * g), min(max(220, aw), R.width() - 2 * m))
+            st = sd_h(w - 2 * CARD_IN) + CARD_IN
+            self.caption.document().setTextWidth(w - 2 * CARD_IN)
+            want = max(40, math.ceil(self.caption.document().size().height()) + 2) + CARD_IN
+            cpi = min(cp, 22)                          # the size this card uses (see below)
+            one_line = max(40, cpi + 2 * pad_for(cpi))
+            room = max(one_line, s.height() // 2 - st - m - ah)
+            ch = max(one_line, min(want, room))
+            total = ch + st + m + ah
+            x = max(m, min(s.left() + (s.width() - w) // 2, R.right() - w - m))
+            y = max(m, min(s.bottom() - g - total + 1, R.bottom() - total - m))
+            chosen = ("inside", x, y, w, ch, st)
         if chosen is None and self.caption_open:      # shot fills the screen: fold, never cover it
             self.caption_open = False
             self.mount_rect = old_mount              # so the second pass repaints the old mount
@@ -2565,8 +2581,8 @@ class Overlay(QWidget):
         self.caption_place = name
 
         if self.caption_open:
-            if name in ("left", "right"):
-                cp = min(cp, 22)                       # side panel is narrow: keep the text readable
+            if name in ("left", "right", "inside"):
+                cp = min(cp, 22)                       # narrow panel: keep the text readable
             if self.caption.font().pixelSize() != cp:
                 self.caption.setFont(_font(cp))
                 self.caption.document().setDocumentMargin(pad_for(cp))
@@ -2922,7 +2938,7 @@ class Overlay(QWidget):
                 QTimer.singleShot(0, self.add_to_collage)
             else:
                 self.state = "ready"
-                self.caption_open = True             # every new shot starts with the note open
+                self.caption_open, self.caption_asked = True, False   # every new shot: note open
                 self.show_widgets(True)
                 self.caption.setFocus()
         self.drag = None
@@ -3399,7 +3415,7 @@ class Overlay(QWidget):
         self.caption.setPlainText(shot.caption)
         self.stamp.setPlainText(shot.stamp)
         self.state = "ready"
-        self.caption_open = True
+        self.caption_open, self.caption_asked = True, False
         self._mouse = None
         self._refresh_style_btns()
         self.show_widgets(True)
