@@ -139,6 +139,27 @@ def test_bug6_toasts_stack_upward():
 
 
 
+
+def test_full_screen_shot_caption_opens_on_screen():
+    """A shot as big as the screen has no room outside it: the chat button must still open the
+    caption, inside the shot and fully on screen."""
+    ov = overlay()
+    ov.resize(QGuiApplication.primaryScreen().geometry().size())
+    ov.sel = ov.rect()
+    ov.caption_open = True
+    ov.show_widgets(True)
+    assert not ov.caption_open and not ov.bubble.isHidden()       # starts folded, as before
+    ov.expand_caption()
+    assert ov.caption_open and not ov.caption.isHidden(), (ov.caption_open, ov.caption_place)
+    for w in (ov.caption, ov.stamp, ov.actions):
+        assert ov.rect().contains(w.geometry()), (w, w.geometry(), ov.rect())
+    ov.caption.setPlainText("A long note " * 60)                  # growing text stays on screen
+    ov.layout_widgets()
+    assert ov.caption_open and ov.rect().contains(ov.actions.geometry()), ov.actions.geometry()
+    ov.collapse_caption()                                          # click on the shot: folds again
+    assert not ov.caption_open
+
+
 def test_update_version_and_checksum_parsing():
     assert cs.version_tuple("v2.2.0") == (2, 2, 0) and cs.version_tuple("2.10") == (2, 10, 0)
     assert cs.version_tuple("v2.2.0-beta") is None and cs.version_tuple("") is None
