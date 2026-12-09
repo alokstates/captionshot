@@ -2,7 +2,7 @@
 ; Per-user install: no admin rights, no UAC prompt. Built by build.bat.
 
 #define AppName "CaptionShot"
-#define AppVersion "2.2.0"
+#define AppVersion "2.2.1"
 #define AppExe "CaptionShot.exe"
 
 [Setup]
