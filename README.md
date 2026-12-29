@@ -82,6 +82,7 @@ Snipping Tool features were checked on 9 Dec 2026 against Microsoft's [support a
 CaptionShot is built in public: every change is a commit here. [Suggest or vote on what comes next](https://github.com/alokstates/captionshot/issues).
 
 **Shipped**
+- 2.3.0: press the hotkey twice to pick a window with one click
 - 2.2.3: no stray white mark in the corner when you press the key
 - 2.2.2: a thinner frame round the shot
 - 2.2.1: captions fit on full-screen shots
