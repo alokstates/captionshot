@@ -171,6 +171,60 @@ def test_no_stray_caption_card_when_capture_opens():
     ov.close()
 
 
+def chooser(windows=((100, 100, 500, 400, False), (50, 50, 700, 500, False), (0, 560, 800, 600, True))):
+    """A fresh capture (front window, a bigger one behind it, the taskbar), hotkey pressed again."""
+    scr = QGuiApplication.primaryScreen()
+    pm = QPixmap(scr.geometry().size())
+    pm.fill(QColor("#888888"))
+    ctl = Ctl()
+    ov = ctl.overlay = cs.Overlay(ctl, scr, pm, "stamp", windows=windows)
+    cs.Controller.capture(ctl)
+    assert ov.picking and ov.state == "idle"
+    return ov
+
+
+def click(ov, x, y):
+    mouse(ov, QEvent.MouseButtonPress, x, y)
+    mouse(ov, QEvent.MouseButtonRelease, x, y, Qt.NoButton)
+
+
+def test_hotkey_again_picks_the_window_under_the_pointer():
+    for (x, y), want in (((200, 200), QRect(100, 100, 400, 300)),      # the front one wins
+                         ((600, 450), QRect(50, 50, 650, 450)),
+                         ((400, 580), None), ((780, 20), None)):       # taskbar, wallpaper: all
+        ov = chooser()
+        mouse(ov, QEvent.MouseMove, x, y, Qt.NoButton)
+        assert ov.pick == (want or ov.rect()), ov.pick
+        assert not ov.grab().isNull()
+        click(ov, x, y)
+        assert ov.state == "ready" and ov.sel == (want or ov.rect()), (ov.state, ov.sel)
+        cs.Controller.capture(ov.ctl)                                  # selected: hotkey keeps it
+        assert ov.state == "ready" and ov.sel == (want or ov.rect())
+
+
+def test_hotkey_a_third_time_returns_to_the_crosshair():
+    ov = chooser()
+    cs.Controller.capture(ov.ctl)
+    assert not ov.picking
+    click(ov, 200, 200)
+    assert ov.state == "idle" and ov.sel.isNull()
+
+
+def test_dragging_in_the_chooser_still_selects_freely():
+    ov = chooser()
+    mouse(ov, QEvent.MouseButtonPress, 200, 200)
+    mouse(ov, QEvent.MouseMove, 320, 290, Qt.LeftButton)
+    mouse(ov, QEvent.MouseButtonRelease, 320, 290, Qt.NoButton)
+    assert ov.state == "ready" and ov.sel == QRect(QPoint(200, 200), QPoint(320, 290)), ov.sel
+
+
+def test_window_areas_on_a_scaled_second_monitor():
+    bounds = QRect(0, 0, 1280, 720)                                    # 1920x1080 at 150 %
+    got = cs.windows_on_screen([(1921, 1, 2220, 301, False), (0, 0, 1900, 1000, False),
+                                (1800, 900, 2070, 1200, False)], QPoint(1920, 0), 1.5, bounds)
+    assert [a for a, _ in got] == [QRect(1, 1, 199, 199), QRect(0, 600, 100, 120)], got
+
+
 def test_update_version_and_checksum_parsing():
     assert cs.version_tuple("v2.2.0") == (2, 2, 0) and cs.version_tuple("2.10") == (2, 10, 0)
     assert cs.version_tuple("v2.2.0-beta") is None and cs.version_tuple("") is None
