@@ -129,6 +129,15 @@ if IS_WIN:
     dwmapi = ctypes.WinDLL("dwmapi")
     dwmapi.DwmSetWindowAttribute.argtypes = [wintypes.HWND, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD]
     dwmapi.DwmFlush.restype = ctypes.c_long
+    dwmapi.DwmGetWindowAttribute.argtypes = [wintypes.HWND, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD]
+    dwmapi.DwmGetWindowAttribute.restype = ctypes.c_long
+    WNDENUMPROC = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    user32.EnumWindows.argtypes = [WNDENUMPROC, wintypes.LPARAM]
+    user32.IsWindowVisible.argtypes = [wintypes.HWND]
+    user32.IsIconic.argtypes = [wintypes.HWND]
+    user32.GetClassNameW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+    user32.GetWindowLongW.argtypes = [wintypes.HWND, ctypes.c_int]
+    user32.GetWindowLongW.restype = ctypes.c_long
 
 
 def vanish(w):
@@ -158,6 +167,56 @@ def foreground_title():
     buf = ctypes.create_unicode_buffer(n + 1)
     user32.GetWindowTextW(h, buf, n + 1)
     return buf.value
+
+
+DESKTOP_CLASSES = ("Progman", "WorkerW", "Shell_TrayWnd", "Shell_SecondaryTrayWnd")
+
+
+def visible_windows():
+    """Windows on the screen now, front to back: [(l, t, r, b, is_desktop)] in physical pixels.
+    is_desktop marks the wallpaper and the taskbar, which stand for the whole screen.
+    Empty where windows can't be listed (not Windows): the chooser then offers the whole screen."""
+    if not IS_WIN:
+        return []
+    out, me = [], os.getpid()
+
+    def visit(h, _):
+        if not user32.IsWindowVisible(h) or user32.IsIconic(h):
+            return True
+        pid, cloaked, rc = wintypes.DWORD(), wintypes.DWORD(), wintypes.RECT()
+        user32.GetWindowThreadProcessId(h, ctypes.byref(pid))
+        # Cloaked = "visible" to Win32 but not drawn: other virtual desktops, suspended Store apps
+        dwmapi.DwmGetWindowAttribute(h, 14, ctypes.byref(cloaked), 4)               # DWMWA_CLOAKED
+        if pid.value == me or cloaked.value:
+            return True
+        cls = ctypes.create_unicode_buffer(64)
+        user32.GetClassNameW(h, cls, 64)
+        desktop = cls.value in DESKTOP_CLASSES
+        ex = user32.GetWindowLongW(h, -20)                                          # GWL_EXSTYLE
+        # Click-through overlays, and untitled helper windows, are not windows people see
+        if not desktop and (ex & 0x20 or (ex & 0x80 and not user32.GetWindowTextLengthW(h))):
+            return True
+        # The frame as drawn: GetWindowRect would add the invisible resize borders
+        if dwmapi.DwmGetWindowAttribute(h, 9, ctypes.byref(rc), ctypes.sizeof(rc)) == 0:
+            out.append((rc.left, rc.top, rc.right, rc.bottom, desktop))
+        return True
+
+    user32.EnumWindows(WNDENUMPROC(visit), 0)
+    return out
+
+
+def windows_on_screen(windows, origin, dpr, bounds):
+    """visible_windows() -> [(area, choice)] in a screen's own logical px: pointing at `area`
+    chooses `choice`. origin: the screen's top-left (Qt keeps it in physical px)."""
+    out = []
+    for l, t, r, b, desktop in windows:
+        # Round inward, so no line of the neighbouring window shows at fractional scaling
+        x1, y1 = math.ceil((l - origin.x()) / dpr), math.ceil((t - origin.y()) / dpr)
+        x2, y2 = math.floor((r - origin.x()) / dpr), math.floor((b - origin.y()) / dpr)
+        area = QRect(x1, y1, x2 - x1, y2 - y1).intersected(bounds)
+        if area.width() >= MIN_SEL and area.height() >= MIN_SEL:
+            out.append((area, QRect(bounds) if desktop else area))
+    return out
 
 
 def force_foreground(hwnd):
@@ -2113,7 +2172,7 @@ MOUNT_GAP = 12                # mount to rail / action bar
 
 
 class Overlay(QWidget):
-    def __init__(self, ctl, screen, pix, stamp_text, edit_index=None, geom=None):
+    def __init__(self, ctl, screen, pix, stamp_text, edit_index=None, geom=None, windows=()):
         super().__init__(None, Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool)
         self.setAttribute(Qt.WA_DeleteOnClose)
         self.setAttribute(Qt.WA_MacAlwaysShowToolWindow)   # macOS hides tool windows on deactivate
@@ -2131,6 +2190,8 @@ class Overlay(QWidget):
         self.setMouseTracking(True)
         self.setCursor(select_cursor(screen.devicePixelRatio()))
         self._mouse = None                         # for the full-screen guide lines
+        self.windows = windows_on_screen(windows, screen.geometry().topLeft(), self.dpr, self.rect())
+        self.picking, self.pick = False, QRect()   # hotkey again: click a window instead of dragging
         self.mount_rect = None                     # white mount, set by _place_widgets
         self.setFocusPolicy(Qt.StrongFocus)
         self.sel = QRect()
@@ -2801,6 +2862,22 @@ class Overlay(QWidget):
         r.moveTop(max(R.top(), min(r.top(), R.bottom() - r.height() + 1)))
         return r
 
+    # ---- window chooser (the hotkey again, before anything is selected)
+    def toggle_picking(self):
+        """Crosshair <-> chooser: the window under the pointer lights up and a click takes it."""
+        if self.state != "idle" or self.drag:
+            return
+        self.picking = not self.picking
+        pos = self.mapFromGlobal(QCursor.pos())
+        self.pick = self.pick_at(pos) if self.picking else QRect()
+        self._mouse = None if self.picking else pos
+        self.update_cursor(pos)
+        self.update()
+
+    def pick_at(self, pos):
+        """The front window at pos; the whole screen over the wallpaper or the taskbar."""
+        return QRect(next((choice for area, choice in self.windows if area.contains(pos)), self.rect()))
+
     # ---- mouse
     def mousePressEvent(self, e):
         pos = e.position().toPoint()
@@ -2854,6 +2931,10 @@ class Overlay(QWidget):
                 self.selected = None                 # editing: area changes only via the handles
                 self.update()
             return
+        if self.picking:
+            self.drag, self.pick = "pick", self.pick_at(pos)    # a drag still selects freely
+            self.update()
+            return
         self.drag = "new"
         self.state = "selecting"
         self.sel = QRect(pos, pos)
@@ -2865,6 +2946,10 @@ class Overlay(QWidget):
         if self.drag == "pending" and (pos - self.drag_origin).manhattanLength() > 4:
             self.drag, self.state = "new", "selecting"
             self.show_widgets(False)
+        elif self.drag == "pick":
+            if (pos - self.drag_origin).manhattanLength() <= 4:
+                return
+            self.drag, self.state = "new", "selecting"
         if self.cur:
             self.cur.add(pos)
         elif self.drag == "shape" and self.selected is not None:
@@ -2882,6 +2967,12 @@ class Overlay(QWidget):
         elif self.state == "ready" and not e.buttons():
             self.update_cursor(pos)
             return                                  # hover changes only the cursor: no repaint
+        elif self.picking and self.state == "idle":
+            pick = self.pick_at(pos)
+            if pick != self.pick:                   # repaint only when another window lights up
+                self.pick = pick
+                self.update()
+            return
         elif self.state == "idle":
             self._move_guides(pos)
             return
@@ -2900,7 +2991,7 @@ class Overlay(QWidget):
     def update_cursor(self, pos):
         """Cursor shows what a click at pos will do: resize, move, or draw with the tool."""
         if self.state != "ready":
-            self.setCursor(select_cursor(self.devicePixelRatioF()))
+            self.setCursor(Qt.PointingHandCursor if self.picking else select_cursor(self.devicePixelRatioF()))
             return
         h = self.hit_handle(pos)
         if h:
@@ -2919,6 +3010,8 @@ class Overlay(QWidget):
     def mouseReleaseEvent(self, e):
         if e.button() != Qt.LeftButton:
             return
+        if self.drag == "pick":                      # a click: the lit window becomes the selection
+            self.sel, self.drag = QRect(self.pick), "new"
         if self.cur:
             if self.cur.valid():
                 self.snapshot()
@@ -3065,12 +3158,23 @@ class Overlay(QWidget):
         mounted = self.state == "ready" and self.mount_rect is not None and not self.sel.isNull()
         if mounted:
             self._paint_mount(p, e.region())
+        picking = self.picking and self.state == "idle"
         for rr in e.region():
-            lit = rr.intersected(self.sel)
+            lit = rr.intersected(self.pick if picking else self.sel)
             if not lit.isEmpty():
                 self._blit(p, self.pix, lit)
         p.setRenderHint(QPainter.Antialiasing)
-        if self.sel.isNull() and self._mouse is not None and self.state == "idle":
+        if picking:
+            r = QRectF(self.pick)
+            tint = QColor(self.t["cobalt"][1])
+            tint.setAlpha(46)
+            p.fillRect(r, tint)
+            p.setBrush(Qt.NoBrush)
+            p.setPen(QPen(QColor("#ffffff"), 5, Qt.SolidLine, Qt.SquareCap, Qt.MiterJoin))
+            p.drawRect(r.adjusted(2.5, 2.5, -2.5, -2.5))      # inside, so it shows at screen edges
+            p.setPen(QPen(QColor(self.t["cobalt"][1]), 3, Qt.SolidLine, Qt.SquareCap, Qt.MiterJoin))
+            p.drawRect(r.adjusted(1.5, 1.5, -1.5, -1.5))
+        elif self.sel.isNull() and self._mouse is not None and self.state == "idle":
             m = self._mouse
             p.setRenderHint(QPainter.Antialiasing, False)
             for off, col in ((0, QColor(0, 0, 0, 150)), (1, QColor(255, 255, 255, 190))):
@@ -3079,10 +3183,16 @@ class Overlay(QWidget):
                 p.drawLine(m.x() + off, 0, m.x() + off, self.rect().height())
             p.setRenderHint(QPainter.Antialiasing)
         if self.sel.isNull():
-            hint = "Drag to select   ·   Esc to cancel"
-            if bulk_on(self.ctl) and self.edit_index is None:
-                n = len(getattr(self.ctl, "session", [])) + 1
-                hint = f"Bulk  ·  drag to keep shot {n}   ·   Esc to stop"
+            key = self.ctl.settings.get("key_name", "the hotkey")
+            bulk = bulk_on(self.ctl) and self.edit_index is None
+            n = len(getattr(self.ctl, "session", None) or []) + 1
+            what = "window" if self.windows else "screen"
+            hint = ("Click a window, or the desktop for the whole screen" if self.windows
+                    else "Click to take the whole screen") if picking else "Drag to select"
+            if bulk:
+                hint = f"Bulk, shot {n}  ·  {hint[0].lower()}{hint[1:]}"
+            hint += f"   ·   {key} to {'drag instead' if picking else f'pick a {what}'}"
+            hint += f"   ·   Esc to {'stop' if bulk else 'cancel'}"
             f = chrome_font(14)
             p.setFont(f)
             w = QFontMetrics(f).horizontalAdvance(hint) + 40
@@ -4595,6 +4705,7 @@ class Controller(QObject):
                 self.overlay.resume()
             else:
                 self.overlay._grab_focus()
+                self.overlay.toggle_picking()          # nothing selected yet: click a window instead
             return
         # Bug 1: never capture our own windows. Toasts and Settings were left on screen.
         busy = [w for w in (self.composer, self.collect_bar) if w is not None and w.isVisible()]
@@ -4622,6 +4733,7 @@ class Controller(QObject):
             pix = mac_grab(screen)
         else:
             pix = screen.grabWindow(0)
+        windows = visible_windows()                    # now, so they match the frozen picture
         if pix.isNull():
             self.notify("Could not capture the screen. Try again.")
             return
@@ -4630,7 +4742,7 @@ class Controller(QObject):
             stamp = datetime.datetime.now().strftime("%d %b %Y, %H:%M")
             if title:
                 stamp += f"  ·  {title}"
-        self.overlay = Overlay(self, screen, pix, stamp)
+        self.overlay = Overlay(self, screen, pix, stamp, windows=windows)
         self.overlay.show()
 
     def overlay_closed(self):
@@ -4785,6 +4897,9 @@ def selftest(app):
                                 f"{box.x()},{box.y()} ({passes[0]} passes): overlay would freeze")
                 break
         ov.deleteLater()
+        windows = visible_windows()                    # the Win32 calls behind the window chooser
+        if any(r < l or b < t for l, t, r, b, _ in windows):
+            problems.append(f"window list is wrong: {windows}")
     except Exception as ex:                            # report, never crash the build
         problems.append(f"{type(ex).__name__}: {ex}")
     with open(out, "w", encoding="utf-8") as f:
