@@ -30,7 +30,7 @@ UI_FONT = "Segoe UI" if IS_WIN else "Helvetica Neue" if IS_MAC else "Sans Serif"
 CHROME_FONT = UI_FONT
 MOD = "⌘" if IS_MAC else "Ctrl+"     # Qt maps Command to Ctrl on macOS
 APP_NAME = "CaptionShot"
-APP_VERSION = "2.3.0"
+APP_VERSION = "2.3.1"
 ACCENT = "#007AFF"            # Apple system blue (light); dark uses #0A84FF via theme()
 SWATCHES = ["#e53935", "#fb8c00", "#fdd835", "#43a047", "#1e88e5", "#ffffff"]
 MIN_W, MAX_W = 1, 20      # tool size range (Ctrl + scroll)
@@ -133,6 +133,8 @@ if IS_WIN:
     dwmapi.DwmGetWindowAttribute.restype = ctypes.c_long
     WNDENUMPROC = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
     user32.EnumWindows.argtypes = [WNDENUMPROC, wintypes.LPARAM]
+    user32.EnumChildWindows.argtypes = [wintypes.HWND, WNDENUMPROC, wintypes.LPARAM]
+    user32.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
     user32.IsWindowVisible.argtypes = [wintypes.HWND]
     user32.IsIconic.argtypes = [wintypes.HWND]
     user32.GetClassNameW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
@@ -171,9 +173,35 @@ def foreground_title():
 
 DESKTOP_CLASSES = ("Progman", "WorkerW", "Shell_TrayWnd", "Shell_SecondaryTrayWnd")
 
+PAGE_CLASS = "Chrome_RenderWidgetHostHWND"    # the web page inside Chrome, Edge, Brave and other Chromium apps
+MIN_PAGE = 150                                # px; smaller ones are parts of the browser's own toolbar
+
+
+def class_name(h):
+    buf = ctypes.create_unicode_buffer(64)
+    user32.GetClassNameW(h, buf, 64)
+    return buf.value
+
+
+def pages_in(hwnd):
+    """The web pages showing inside a browser window (page, side panel, developer tools)."""
+    out = []
+
+    def visit(h, _):
+        rc = wintypes.RECT()
+        if class_name(h) == PAGE_CLASS and user32.IsWindowVisible(h) and user32.GetWindowRect(h, ctypes.byref(rc)) \
+                and rc.right - rc.left >= MIN_PAGE and rc.bottom - rc.top >= MIN_PAGE:
+            out.append((rc.left, rc.top, rc.right, rc.bottom, False))
+        return True
+
+    user32.EnumChildWindows(hwnd, WNDENUMPROC(visit), 0)
+    return out
+
 
 def visible_windows():
     """Windows on the screen now, front to back: [(l, t, r, b, is_desktop)] in physical pixels.
+    A browser's page comes just before its window: the page wins under the pointer, and the tabs,
+    address bar and bookmarks stand for the whole window.
     is_desktop marks the wallpaper and the taskbar, which stand for the whole screen.
     Empty where windows can't be listed (not Windows): the chooser then offers the whole screen."""
     if not IS_WIN:
@@ -189,15 +217,14 @@ def visible_windows():
         dwmapi.DwmGetWindowAttribute(h, 14, ctypes.byref(cloaked), 4)               # DWMWA_CLOAKED
         if pid.value == me or cloaked.value:
             return True
-        cls = ctypes.create_unicode_buffer(64)
-        user32.GetClassNameW(h, cls, 64)
-        desktop = cls.value in DESKTOP_CLASSES
+        desktop = class_name(h) in DESKTOP_CLASSES
         ex = user32.GetWindowLongW(h, -20)                                          # GWL_EXSTYLE
         # Click-through overlays, and untitled helper windows, are not windows people see
         if not desktop and (ex & 0x20 or (ex & 0x80 and not user32.GetWindowTextLengthW(h))):
             return True
         # The frame as drawn: GetWindowRect would add the invisible resize borders
         if dwmapi.DwmGetWindowAttribute(h, 9, ctypes.byref(rc), ctypes.sizeof(rc)) == 0:
+            out.extend(pages_in(h))
             out.append((rc.left, rc.top, rc.right, rc.bottom, desktop))
         return True
 
@@ -3187,7 +3214,7 @@ class Overlay(QWidget):
             bulk = bulk_on(self.ctl) and self.edit_index is None
             n = len(getattr(self.ctl, "session", None) or []) + 1
             what = "window" if self.windows else "screen"
-            hint = ("Click a window, or the desktop for the whole screen" if self.windows
+            hint = ("Click a web page, a window, or the desktop for the whole screen" if self.windows
                     else "Click to take the whole screen") if picking else "Drag to select"
             if bulk:
                 hint = f"Bulk, shot {n}  ·  {hint[0].lower()}{hint[1:]}"

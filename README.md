@@ -50,7 +50,7 @@ The app isn't code-signed, so a setup file downloaded through a browser may show
 
 ## Features
 
-- **Pick a window with one click:** press the hotkey, then press it again. The window under the pointer lights up; click to take it, or click the desktop or taskbar for the whole screen
+- **Pick a window with one click:** press the hotkey, then press it again. The window under the pointer lights up; click to take it, or click the desktop or taskbar for the whole screen. In Chrome, Edge and similar browsers, point at the page to take only the page, or at the tabs and toolbar to take the whole window
 - **Mark up:** pen, line, rectangle, oval, marker and text, each with its own size
 - **Curved arrows:** drag along any path and the arrow follows it as a smooth curve, or stays straight if you drag straight
 - **Caption bar:** add a caption below the screenshot, with an optional date and window-title stamp
@@ -82,6 +82,7 @@ Snipping Tool features were checked on 9 Dec 2026 against Microsoft's [support a
 CaptionShot is built in public: every change is a commit here. [Suggest or vote on what comes next](https://github.com/alokstates/captionshot/issues).
 
 **Shipped**
+- 2.3.1: in Chrome and Edge, point at the page to take only the page
 - 2.3.0: press the hotkey twice to pick a window with one click
 - 2.2.3: no stray white mark in the corner when you press the key
 - 2.2.2: a thinner frame round the shot
