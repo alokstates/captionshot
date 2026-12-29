@@ -202,6 +202,14 @@ def test_hotkey_again_picks_the_window_under_the_pointer():
         assert ov.state == "ready" and ov.sel == (want or ov.rect())
 
 
+def test_browser_page_wins_over_its_window_and_the_toolbar_takes_the_window():
+    page, window = QRect(100, 200, 600, 300), QRect(100, 80, 600, 420)
+    for y, want in ((350, page), (120, window)):
+        ov = chooser(windows=((100, 200, 700, 500, False), (100, 80, 700, 500, False)))
+        click(ov, 300, y)
+        assert ov.sel == want, (y, ov.sel)
+
+
 def test_hotkey_a_third_time_returns_to_the_crosshair():
     ov = chooser()
     cs.Controller.capture(ov.ctl)

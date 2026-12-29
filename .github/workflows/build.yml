@@ -27,6 +27,14 @@ jobs:
       - name: Build and self-test
         shell: cmd
         run: call .\build.bat
+      # The chooser relies on how Chromium builds its windows, so look at the real browsers.
+      # Pull requests only: a browser hiccup must not hold up a release.
+      - name: Find the page inside Chrome and Edge
+        if: github.event_name == 'pull_request'
+        shell: cmd
+        run: |
+          py -m pip install -q PySide6-Essentials==6.12.0
+          py tests\check_browsers.py
       - name: Give the installer a stable name
         shell: bash
         run: |
